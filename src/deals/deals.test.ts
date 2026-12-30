@@ -163,6 +163,7 @@ const withAttrs = (title: string, over: Partial<ExtractedDeal> = {}): ExtractedD
 
 test("vitola and wrapper filters and facets work within cigar deals", async () => {
   const { listFacets } = await import("./store");
+  const { cigars } = await import("../categories/cigars");
   const db = setup();
   upsertDeals(db, 1, "Retailer", [
     withAttrs("Oliva Serie V Double Robusto Box", { salePriceCents: 11000 }),
@@ -172,16 +173,16 @@ test("vitola and wrapper filters and facets work within cigar deals", async () =
     withAttrs("Humidor Combo", { kind: "accessory", salePriceCents: 3000 }),
   ], NOW);
 
-  const f = listFacets(db, NOW);
-  assert.deepEqual(f.wrappers.map((w) => [w.name, w.count]), [["Maduro", 2], ["Connecticut", 1]]);
-  assert.deepEqual(f.vitolas.map((v) => v.name).sort(), ["Churchill", "Double Robusto", "Robusto", "Toro"]);
+  const f = listFacets(db, cigars, "cigar", NOW);
+  assert.deepEqual(f.wrapper.map((w) => [w.name, w.count]), [["Maduro", 2], ["Connecticut", 1]]);
+  assert.deepEqual(f.vitola.map((v) => v.name).sort(), ["Churchill", "Double Robusto", "Robusto", "Toro"]);
 
   const titles = (o: object) => searchDeals(db, { now: NOW, ...o }).map((d) => d.title);
-  assert.deepEqual(titles({ wrapper: "Maduro", sort: "unit" }).sort(), ["Padron 1926 Toro Maduro", "Padron 1964 Robusto Maduro 5-pack"]);
-  assert.deepEqual(titles({ wrapper: "Maduro", vitola: "Toro" }), ["Padron 1926 Toro Maduro"]);
-  assert.deepEqual(titles({ vitola: "Churchill" }), ["Mystery Cigar"]);
+  assert.deepEqual(titles({ attributes: { wrapper: "Maduro" }, sort: "unit" }).sort(), ["Padron 1926 Toro Maduro", "Padron 1964 Robusto Maduro 5-pack"]);
+  assert.deepEqual(titles({ attributes: { wrapper: "Maduro", vitola: "Toro" } }), ["Padron 1926 Toro Maduro"]);
+  assert.deepEqual(titles({ attributes: { vitola: "Churchill" } }), ["Mystery Cigar"]);
   assert.deepEqual(titles({ q: "maduro" }).length, 2, "wrapper words are searchable too");
-  assert.equal(titles({ vitola: "Torpedo" }).length, 0);
+  assert.equal(titles({ attributes: { vitola: "Torpedo" } }).length, 0);
 });
 
 test("ending-soon filter and 'ending soonest' sort use the local calendar day", () => {

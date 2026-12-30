@@ -44,7 +44,7 @@ test("a looked-up wrapper is saved, applied to deals, searchable, and counted", 
   assert.equal(r.applied, 2);
   assert.deepEqual(calls, ["Padron|1964 Anniversary"]);
 
-  const rows = searchDeals(db, { now: NOW, wrapper: "Natural" });
+  const rows = searchDeals(db, { now: NOW, attributes: { wrapper: "Natural" } });
   assert.equal(rows.length, 2);
   assert.equal(rows[0].attrs_source, "reference");
   assert.equal(searchDeals(db, { now: NOW, q: "natural" }).length, 2, "found wrapper is searchable");

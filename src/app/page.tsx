@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/auth/session";
 import { getDb } from "@/db";
 import { listBrands, listFacets, listRetailers, searchDeals, type DealSort } from "@/deals/store";
-import { enabledCategories, kindIds, SHARED_KINDS } from "@/categories";
+import { categoryById, enabledCategories, kindIds, SHARED_KINDS, unitFor } from "@/categories";
 import { loadEndStats } from "@/deals/estimate";
 import AutoSubmitSelect from "./AutoSubmitSelect";
 import { DealCard } from "./DealCard";
@@ -14,7 +14,7 @@ import { listWatches } from "@/alerts/engine";
 import { userOpenFlags } from "@/deals/flags";
 import { tokenize } from "@/lib/text";
 
-type Params = { q?: string; retailer?: string; brand?: string; category?: string; kind?: string; vitola?: string; wrapper?: string; max?: string; discount?: string; sort?: string; ended?: string; soon?: string; clean?: string; flagerror?: string };
+type Params = { q?: string; retailer?: string; brand?: string; category?: string; kind?: string; max?: string; discount?: string; sort?: string; ended?: string; soon?: string; clean?: string; flagerror?: string } & Record<string, string | undefined>;
 
 const kindLabel = (kind: string) => (kind === "promo" ? "store-wide promo" : kind);
 const num = (s?: string) => (s && Number.isFinite(Number(s)) && Number(s) > 0 ? Number(s) : undefined);
@@ -33,18 +33,18 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
   const category = categories.length === 1 ? categories[0] : categories.find((c) => c.id === p.category);
   const kinds: readonly string[] = category ? kindIds(category) : SHARED_KINDS;
   const kind = kinds.includes(p.kind ?? "") ? p.kind : undefined;
-  const isCigar = kind === "cigar";
   const stats = loadEndStats(db, now);
-  const facets = listFacets(db, now);
+  const facets = category && kind ? listFacets(db, category, kind, now) : {};
+  // Only values that are on offer right now count, so an old address can't filter everything away.
+  const attributes = Object.fromEntries(Object.entries(facets).flatMap(([key, values]) => values.filter((v) => v.name === p[key]).map((v) => [key, v.name])));
+  const unit = (category && kind && unitFor(category, kind)) || category?.unit;
+  const example = (category ?? categories[0]).prompt.examples;
   const brands = listBrands(db, now);
   const brand = brands.find((b) => b.name.toLowerCase() === (p.brand ?? "").toLowerCase())?.name;
-  const vitola = isCigar && facets.vitolas.some((f) => f.name === p.vitola) ? p.vitola : undefined;
-  const wrapper = isCigar && facets.wrappers.some((f) => f.name === p.wrapper) ? p.wrapper : undefined;
   const deals = searchDeals(db, {
     now,
     brand,
-    vitola,
-    wrapper,
+    attributes,
     endsWithinDays: p.soon === "1" ? 2 : undefined,
     q: p.q,
     retailer: p.retailer || undefined,
@@ -65,12 +65,12 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
     : new Map<number, number>();
   const retailers = listRetailers(db);
   const total = (db.prepare("SELECT COUNT(*) n FROM deals").get() as { n: number }).n;
-  const filtered = !!(p.q || p.retailer || brand || category && categories.length > 1 || kind || p.max || p.discount || p.ended || p.soon || p.clean || vitola || wrapper);
+  const filtered = !!(p.q || p.retailer || brand || category && categories.length > 1 || kind || p.max || p.discount || p.ended || p.soon || p.clean || Object.keys(attributes).length);
 
   return (
     <>
       <form className="filters" action="/">
-        <input name="q" defaultValue={p.q} placeholder="Search cigars, e.g. Oliva Serie V" aria-label="Search" />
+        <input name="q" defaultValue={p.q} placeholder={`Search ${category?.labels.plural ?? "deals"}, e.g. ${example.brand} ${example.line}`} aria-label="Search" />
         <select name="retailer" defaultValue={p.retailer ?? ""} aria-label="Retailer">
           <option value="">All retailers</option>
           {retailers.map((r) => <option key={r}>{r}</option>)}
@@ -89,23 +89,17 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
           <option value="">All types</option>
           {kinds.map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}
         </AutoSubmitSelect>
-        {isCigar && (
-          <>
-            <select name="vitola" defaultValue={vitola ?? ""} aria-label="Vitola (size/shape)">
-              <option value="">Any vitola</option>
-              {facets.vitolas.map((f) => <option key={f.name} value={f.name}>{f.name} ({f.count})</option>)}
-            </select>
-            <select name="wrapper" defaultValue={wrapper ?? ""} aria-label="Wrapper">
-              <option value="">Any wrapper</option>
-              {facets.wrappers.map((f) => <option key={f.name} value={f.name}>{f.name} ({f.count})</option>)}
-            </select>
-          </>
-        )}
-        <input name="max" defaultValue={p.max} inputMode="decimal" placeholder="Max $ each" aria-label="Maximum price per cigar" size={9} />
+        {category?.attributes.filter((a) => facets[a.key]?.length).map((a) => (
+          <select key={a.key} name={a.key} defaultValue={attributes[a.key] ?? ""} aria-label={a.label}>
+            <option value="">Any {a.label.toLowerCase()}</option>
+            {facets[a.key].map((f) => <option key={f.name} value={f.name}>{f.name} ({f.count})</option>)}
+          </select>
+        ))}
+        <input name="max" defaultValue={p.max} inputMode="decimal" placeholder={unit ? `Max $${unit.suffix}` : "Max $ per unit"} aria-label={`Maximum price per ${unit?.noun ?? "unit"}`} size={9} />
         <input name="discount" defaultValue={p.discount} inputMode="numeric" placeholder="Min % off" aria-label="Minimum discount percent" size={8} />
         <select name="sort" defaultValue={p.sort ?? "newest"} aria-label="Sort">
           <option value="newest">Newest</option>
-          <option value="unit">Lowest price each</option>
+          <option value="unit">{unit ? `Lowest price${unit.suffix}` : "Lowest unit price"}</option>
           <option value="discount">Biggest discount</option>
           <option value="ending">Ending soonest</option>
         </select>
@@ -144,7 +138,7 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
               stats={stats}
               ctx={d.product_key ? priceContext({ id: d.id, wrapper_group: d.wrapper_group, unit: unitCents(d) }, history.get(d.product_key) ?? []) : undefined}
               signedIn={!!user}
-              watching={watched.has(watchQueryFor(d))}
+              watching={watched.has(watchQueryFor(d, categoryById(d.category)))}
               reported={reportedByMe.has(d.id)}
               reports={openReports.get(d.id)}
               admin={!!user?.is_admin}

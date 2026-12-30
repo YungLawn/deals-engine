@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.16.0 — Attributes, unit prices and matching read from settings (2026-12-30)
+- **A category can have its own attributes.** They are stored one per row in a new `deal_attributes` table, shown on deals, searchable, and offered as filters. Cigars keep their vitola and wrapper columns for now, so nothing about them had to be migrated.
+- **"Price per unit" no longer means "divided by the pack size".** Each deal stores how many units its price buys. For cigars that is still the pack size; a category can instead count a measured attribute (two 50 ml bottles are 100 ml) or price an item as a whole. When the number isn't certain it is left empty, and so is the unit price.
+- **What makes two listings the same product is a setting too**, per kind of product: which attributes must match, which may be missing, which words to ignore, and other spellings of a brand. Keys now start with the category, so two categories can never match each other, and changing one category's rules re-keys only that category. Every cigar key is otherwise unchanged (checked against the old code over 2,880 combinations).
+- **Two rules for merging repeated deals became settings**, because they are only safe for cigars: a shop page can list several bottle sizes, and one store-wide code can cover many products at the same price.
+- The list of allowed deal kinds moved from the database to the settings; the deals table is rebuilt once on first start, keeping every deal, alert and report.
+- "Compare prices" opens exactly that product instead of searching for its words. "Wrong cigar" in reports now reads "Wrong product".
+- 197 tests.
+
 ## 1.15.0 — A category for every shop (2026-12-30)
 - **Each approved sender has a category**, chosen when it is approved and changeable later on the Senders page. It decides which prompt, tool schema and checks its emails are read with, so one inbox can hold several kinds of shop without mixing them up. With more than one category nothing is preselected, because approving a shop as the wrong one would quietly waste model calls.
 - **Emails and deals remember the category they were read as**, and the deal list can be filtered by it. Everything already saved is marked as cigars.

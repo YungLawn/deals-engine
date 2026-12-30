@@ -36,6 +36,7 @@ test("maps a complete deal and derives per-cigar price and discount", () => {
     vitola: "Double Robusto",
     packLabel: "box of 24",
     packSize: 24,
+    unitQty: 24,
     unitPriceCents: 582,
     originalPriceCents: 24999,
     discountPct: 44,

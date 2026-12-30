@@ -1,6 +1,9 @@
 import type { CategoryConfig, UnitConfig } from "./types";
 
 const stick: UnitConfig = {
+  noun: "cigar",
+  suffix: " each",
+  quantity: "pack",
   singleWords: /\b(each|single|stick|cigar|per)\b/i,
   perUnitWords: /\bper\s+(stick|cigar)\b|\/\s?stick\b/i,
   mixedSaleWords: /\b(packs|bundles|boxes|samplers|assortments)\b/i,
@@ -11,7 +14,17 @@ export const cigars: CategoryConfig = {
   id: "cigars",
   labels: { singular: "cigar", plural: "cigars", name: "Cigars" },
   kinds: [
-    { id: "cigar", description: "cigars sold singly, in packs or in boxes" },
+    {
+      id: "cigar",
+      description: "cigars sold singly, in packs or in boxes",
+      identity: {
+        version: 1,
+        attributes: [{ key: "vitola" }],
+        noise: ["cigar", "cigars", "the", "pack", "packs", "box", "boxes", "bundle", "bundles", "sampler", "deal", "special", "each", "single", "singles", "of"],
+        // "5x50" style sizes; lines can legitimately contain other numbers ("1964", "Serie V 2020").
+        ignore: /^\d+(\.\d+)?x\d+$/,
+      },
+    },
     { id: "sampler", description: "assortments and samplers" },
     { id: "accessory", description: "humidors, cutters, lighters, apparel and similar", unit: null },
   ],
@@ -22,6 +35,8 @@ export const cigars: CategoryConfig = {
       modelHint: "Size name or dimensions, e.g. 'Double Robusto' or '5x54'. Omit if unclear.",
       rule: "vitola: the size name as printed in the product name (Robusto, Toro, Churchill, 6x60, ...).",
       maxLength: 60,
+      column: "vitola",
+      filterFor: ["cigar"],
       groups: [
         ["Double Robusto", /\bdouble\s+robusto\b/],
         ["Short Robusto", /\bshort\s+robusto\b/],
@@ -50,6 +65,8 @@ export const cigars: CategoryConfig = {
       modelHint: "Wrapper type only if printed, e.g. 'Maduro', 'Connecticut', 'Habano'. Never guess from the brand. Omit if not stated.",
       rule: "wrapper: only if the email prints it (Maduro, Connecticut, Habano, ...); never infer it from the brand or from your own knowledge.",
       maxLength: 40,
+      column: "wrapper",
+      filterFor: ["cigar"],
       groups: [
         ["Connecticut", /\bconnecticut\b/],
         ["Maduro", /\bmaduro\b/],
@@ -86,5 +103,6 @@ export const cigars: CategoryConfig = {
     packSizeHint: "Number of cigars the sale_price covers.",
   },
   filters: { subscriptionWords: [/\b(?:cigars?|samplers?)\s+club\b/i] },
+  matching: { separateBy: [], sameCodeIsSameDeal: true },
   limits: { maxPriceUsd: 5000, maxPackSize: 500 },
 };

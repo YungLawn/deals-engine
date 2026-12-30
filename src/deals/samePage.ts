@@ -3,6 +3,8 @@ import { coreTokens } from "../lib/text";
 import { cleanUrl } from "../lib/publicLink";
 import { localDate } from "../lib/dates";
 import { tx } from "../db";
+import { categoryById } from "../categories";
+import { loadAttributes, type AttributeValues } from "./attributes";
 
 /** Days a deal can go unadvertised and still be the same run when it shows up again on its page. */
 const MAX_GAP_DAYS = 4;
@@ -24,6 +26,8 @@ interface Row {
   promo_code: string | null;
   discount_pct: number | null;
   sale_price_cents: number | null;
+  category: string;
+  attributes?: AttributeValues;
 }
 
 /** The shop page a deal's link was found to open, without query or fragment; null for a home page. */
@@ -71,6 +75,15 @@ function sameSaleTitles(a: Row, b: Row): boolean {
   return small.size > 0 && [...small].every((t) => big.has(t));
 }
 
+/** Two sizes of one fragrance share a page and most of a title, but they are two deals. Which attributes count is a category setting. */
+function differentProducts(a: Row, b: Row): boolean {
+  if (a.category !== b.category) return true;
+  return categoryById(a.category).matching.separateBy.some((key) => {
+    const [x, y] = [a.attributes?.[key], b.attributes?.[key]];
+    return !!x && !!y && x !== y;
+  });
+}
+
 /** Most of the shorter title's distinctive words appear in the longer one. */
 function similarTitles(a: string, b: string): boolean {
   const x = coreTokens(a);
@@ -93,11 +106,13 @@ export function mergeSamePageDeals(db: DatabaseSync, now: Date = new Date()): nu
   const rows = db
     .prepare(
       `SELECT id, retailer, title, first_seen_at, last_seen_at, mail_count, expires_at, end_set_at, ended_on, link_final_url, link_url, url,
-         promo_code, discount_pct, sale_price_cents FROM deals
+         promo_code, discount_pct, sale_price_cents, category FROM deals
        WHERE hidden = 0 AND last_seen_at >= ?
        ORDER BY first_seen_at, id`,
     )
     .all(since) as unknown as Row[];
+  const attributes = loadAttributes(db, rows.map((r) => r.id));
+  for (const r of rows) r.attributes = attributes.get(r.id);
 
   const update = db.prepare(
     `UPDATE deals SET first_seen_at = ?, last_seen_at = MAX(last_seen_at, ?), mail_count = mail_count + ?,
@@ -126,7 +141,7 @@ export function mergeSamePageDeals(db: DatabaseSync, now: Date = new Date()): nu
       for (let i = 1; i < alive.length; i++) {
         const b = alive[i];
         const j = alive.slice(0, i).findIndex((a) => {
-          if (!alike(a, b) || a.ended_on) return false;
+          if (differentProducts(a, b) || !alike(a, b) || a.ended_on) return false;
           if (a.expires_at && a.expires_at < localDate(new Date(b.first_seen_at))) return false;
           return Date.parse(b.first_seen_at) - Date.parse(a.last_seen_at) <= MAX_GAP_DAYS * DAY;
         });
@@ -155,7 +170,8 @@ export function mergeSamePageDeals(db: DatabaseSync, now: Date = new Date()): nu
     }
   };
   pass(pageOf, (a, b) => similarTitles(a.title, b.title));
-  pass(codeOf, () => true);
+  // A code for the whole store covers many products, and two can cost the same.
+  pass(codeOf, (a, b) => categoryById(a.category).matching.sameCodeIsSameDeal || a.sale_price_cents === null || similarTitles(a.title, b.title));
   pass(endOf, sameSaleTitles, (a, b) => {
     // Keep the copy with a price; between two, the more specific title; otherwise the newer one.
     if ((a.sale_price_cents !== null) !== (b.sale_price_cents !== null)) return a.sale_price_cents !== null ? "a" : "b";

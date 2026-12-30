@@ -21,7 +21,7 @@ const headingFont = localFont({ src: "./fonts/lora-latin-wght-normal.woff2", wei
 
 export const metadata: Metadata = {
   title: APP_NAME,
-  description: "Cigar deals collected from retailer promotional emails.",
+  description: "Deals collected from retailer promotional emails.",
   // The app has its own light and dark themes; this tells the Dark Reader extension not to darken it a second time.
   other: { "darkreader-lock": "true" },
 };

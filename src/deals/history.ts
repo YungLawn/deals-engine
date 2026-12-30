@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { UNIT_SQL } from "./product";
 
-/** One price we have seen for a cigar: a deal row, which keeps its price from first sighting to last. */
+/** One price we have seen for a product: a deal row, which keeps its price from first sighting to last. */
 export interface PricePoint {
   dealId: number;
   retailer: string;
@@ -41,7 +41,7 @@ export function loadHistory(db: DatabaseSync, keys: string[]): Map<string, Price
     const rows = db
       .prepare(
         `SELECT id, product_key, retailer, wrapper_group, first_seen_at, ${UNIT_SQL} AS unit FROM deals
-         WHERE product_key IN (${chunk.map(() => "?").join(",")}) AND hidden = 0 AND kind = 'cigar'
+         WHERE product_key IN (${chunk.map(() => "?").join(",")}) AND hidden = 0
          ORDER BY first_seen_at, id`,
       )
       .all(...chunk) as unknown as { id: number; product_key: string; retailer: string; wrapper_group: string | null; first_seen_at: string; unit: number | null }[];
@@ -76,7 +76,7 @@ export interface PriceContext {
 export interface PriceDrop {
   /** Whole percent below the earlier price. */
   pct: number;
-  /** The earlier price per cigar, and when it was first seen. */
+  /** The earlier price per unit, and when it was first seen. */
   fromCents: number;
   at: string;
   retailer: string;

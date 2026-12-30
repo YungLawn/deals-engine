@@ -13,7 +13,7 @@ export default function Sparkline({ series, label }: { series: number[]; label?:
   const y = (v: number) => h - pad - ((v - min) / span) * (h - pad * 2);
   const pts = series.map((v, i) => `${x(i).toFixed(1)},${(max === min ? h / 2 : y(v)).toFixed(1)}`).join(" ");
   const lastY = max === min ? h / 2 : y(series[series.length - 1]);
-  const text = label ?? `Price per cigar over ${series.length} sightings: low ${formatPrice(min)}, high ${formatPrice(max)}, now ${formatPrice(series[series.length - 1])}`;
+  const text = label ?? `Unit price over ${series.length} sightings: low ${formatPrice(min)}, high ${formatPrice(max)}, now ${formatPrice(series[series.length - 1])}`;
   return (
     <svg className="spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={text}>
       <title>{text}</title>

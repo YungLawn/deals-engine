@@ -1,6 +1,7 @@
+import { readAttributes, valuesOf } from "../deals/attributes";
 import { DEFAULT_CATEGORY, kindIds } from "../categories";
 import type { CategoryConfig } from "../categories/types";
-import { isSignupOffer, isSubscription, perUnitPriceReliable } from "./subscription";
+import { isSignupOffer, isSubscription, packCount, perUnitPriceReliable, unitQuantity } from "./subscription";
 
 /** One of the category's kinds, or "promo" or "other". */
 export type DealKind = string;
@@ -11,9 +12,13 @@ export interface ExtractedDeal {
   line?: string;
   vitola?: string;
   wrapper?: string;
+  /** The category's other attributes as printed, by key. */
+  attributes?: Record<string, string>;
   kind: DealKind;
   packLabel?: string;
   packSize?: number;
+  /** How many units (cigars, ml, balls) the price buys; absent when that isn't certain. */
+  unitQty?: number;
   /** Total charged for the quantity in packLabel. Absent for deals that state only a discount. */
   salePriceCents?: number;
   originalPriceCents?: number;
@@ -150,8 +155,21 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
     const kindGiven = typeof o.kind === "string" && kinds.includes(o.kind) ? o.kind : "other";
     // A pack size that can't give a real price per unit (a box of unknown size, a "starting at" price)
     // is dropped, so no misleading "each" price is shown or used for sorting and Compare.
-    const packSizeGiven = int(o.pack_size, 1, maxPackSize);
-    const packSize = perUnitPriceReliable({ title, kind: kindGiven, packLabel: clean(o.pack_label, 40), packSize: packSizeGiven, conditions: clean(o.conditions, 200), brand: clean(o.brand, 60) }, category) ? packSizeGiven : undefined;
+    const packLabel = clean(o.pack_label, 40);
+    const packSizeGiven = packCount(category, kindGiven, title, packLabel, int(o.pack_size, 1, maxPackSize));
+    const reliable = perUnitPriceReliable({ title, kind: kindGiven, packLabel, packSize: packSizeGiven, conditions: clean(o.conditions, 200), brand: clean(o.brand, 60) }, category);
+    const packSize = reliable ? packSizeGiven : undefined;
+    // Cigar attributes have fields of their own; every other category's go by their key.
+    const attributes: Record<string, string> = {};
+    for (const a of category.attributes) {
+      const value = clean(o[a.key], a.maxLength);
+      if (value && !a.column) attributes[a.key] = value;
+    }
+    const column = (key: "vitola" | "wrapper") => {
+      const a = category.attributes.find((x) => x.column === key);
+      return a && clean(o[a.key], a.maxLength);
+    };
+    const unitQty = reliable ? unitQuantity(category, kindGiven, packSize, valuesOf(readAttributes(category, title, attributes))) : undefined;
     const original = money(o.original_price, 0.5, 100_000);
     const originalPriceCents =
       salePriceCents !== undefined && original !== undefined && original > salePriceCents && original <= salePriceCents * 20 ? original : undefined;
@@ -178,12 +196,14 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
       ...(salePriceCents !== undefined && { salePriceCents }),
       ...(clean(o.brand, 60) && { brand: clean(o.brand, 60) }),
       ...(clean(o.line, 80) && { line: clean(o.line, 80) }),
-      ...(clean(o.vitola, 60) && { vitola: clean(o.vitola, 60) }),
-      ...(clean(o.wrapper, 40) && { wrapper: clean(o.wrapper, 40) }),
+      ...(column("vitola") && { vitola: column("vitola") }),
+      ...(column("wrapper") && { wrapper: column("wrapper") }),
+      ...(Object.keys(attributes).length > 0 && { attributes }),
       ...(clean(o.ends_text, 80) && { endsText: clean(o.ends_text, 80) }),
-      ...(clean(o.pack_label, 40) && { packLabel: clean(o.pack_label, 40) }),
+      ...(packLabel && { packLabel }),
       ...(packSize !== undefined && { packSize }),
-      ...(packSize !== undefined && salePriceCents !== undefined && { unitPriceCents: Math.round(salePriceCents / packSize) }),
+      ...(unitQty !== undefined && { unitQty }),
+      ...(unitQty !== undefined && salePriceCents !== undefined && { unitPriceCents: Math.round(salePriceCents / unitQty) }),
       ...(originalPriceCents !== undefined && { originalPriceCents }),
       ...(discountPct !== undefined && { discountPct }),
       ...(code && /^[A-Za-z0-9_-]{2,30}$/.test(code) && { promoCode: code }),

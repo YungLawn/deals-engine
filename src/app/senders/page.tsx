@@ -174,7 +174,7 @@ export default async function Senders({ searchParams }: { searchParams: Promise<
             </table>
           )}
           <p className="muted small">“Too early” means the typical-run guess said the deal was over while it was still running. Setting real end dates from the shop&apos;s page improves these numbers.</p>
-          <p style={{ marginTop: 12 }}><strong>Cigar reference.</strong> {ref.found} {ref.found === 1 ? "cigar" : "cigars"} with a known wrapper ({ref.web} looked up on the web, {ref.imported} imported); {ref.notFound} looked up with no confident answer.</p>
+          {enabledCategories().some((c) => c.id === "cigars") && <p style={{ marginTop: 12 }}><strong>Cigar reference.</strong> {ref.found} {ref.found === 1 ? "cigar" : "cigars"} with a known wrapper ({ref.web} looked up on the web, {ref.imported} imported); {ref.notFound} looked up with no confident answer.</p>}
           {enrichError && <p className="error">Last lookup error: {enrichError}</p>}
         </div>
       </section>

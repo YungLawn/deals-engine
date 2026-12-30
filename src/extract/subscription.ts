@@ -1,4 +1,5 @@
 import { DEFAULT_CATEGORY, unitFor } from "../categories";
+import type { AttributeValues } from "../deals/attributes";
 import type { CategoryConfig } from "../categories/types";
 
 /**
@@ -65,9 +66,38 @@ export function perUnitPriceReliable(
   if (/\bshipping\b/i.test(d.title) && !category.kinds.some((k) => k.id === d.kind)) return false;
   const text = `${d.title} ${d.conditions ?? ""} ${d.packLabel ?? ""}`;
   const single = !!d.packLabel && unit.singleWords.test(d.packLabel);
-  if (d.packSize === 1 && d.packLabel && !single) return false;
+  // An item is priced as a whole, whatever its label says ("4-PW").
+  if (d.packSize === 1 && d.packLabel && !single && unit.quantity !== "item") return false;
   // "Starting at $2.79 per stick" is still a price per stick (the cheapest one); "starting at $14.99 on
   // select packs, bundles and boxes" is not, even when it was labelled "each".
   if (!d.brand && FROM_PRICE.test(text) && !unit.perUnitWords.test(text) && (!single || unit.mixedSaleWords.test(text))) return false;
   return true;
+}
+
+const COUNTS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
+
+/**
+ * The pack size, reading words with a fixed count from the label ("2 dozen" is 24 balls even when the
+ * model answers 2). The title is only used when there is no label.
+ */
+export function packCount(category: CategoryConfig, kind: string, title: string, packLabel: string | undefined, given: number | undefined): number | undefined {
+  const text = packLabel ?? title;
+  for (const [re, count] of unitFor(category, kind)?.packWords ?? []) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const times = m[1] ? (COUNTS[m[1].toLowerCase()] ?? Number(m[1])) : 1;
+    const total = times * count;
+    return total >= 1 && total <= category.limits.maxPackSize ? total : given;
+  }
+  return given;
+}
+
+/** How many units the price buys, or undefined when the deal doesn't say (a fragrance with no size). */
+export function unitQuantity(category: CategoryConfig, kind: string, packSize: number | undefined, attributes: AttributeValues): number | undefined {
+  const unit = unitFor(category, kind);
+  if (!unit) return undefined;
+  if (unit.quantity === "pack") return packSize;
+  if (unit.quantity === "item") return packSize ?? 1;
+  const measured = Number.parseFloat(attributes[unit.quantity.attribute] ?? "");
+  return measured > 0 ? measured * (packSize ?? 1) : undefined;
 }

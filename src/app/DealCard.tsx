@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/format";
 import { publicLink } from "@/lib/publicLink";
 import { flagDealAction, setEndDateAction, watchDealAction } from "./actions";
 import { FROM_PRICE } from "@/extract/subscription";
+import { categoryById, unitSuffix } from "@/categories";
 import Sparkline from "./Sparkline";
 
 export interface CardProps {
@@ -27,14 +28,14 @@ export interface CardProps {
   admin?: boolean;
 }
 
-export function PriceHistory({ ctx }: { ctx?: PriceContext }) {
+export function PriceHistory({ ctx, suffix }: { ctx?: PriceContext; suffix: string }) {
   if (!ctx) return null;
   const badge =
     ctx.low === "lowest" ? <span className="pill good" title={`Cheaper than all ${ctx.sightings - 1} earlier prices we've seen`}>Lowest we&apos;ve seen</span>
     : ctx.low === "ties" ? <span className="pill good" title="Matches the lowest price we've seen">Ties the lowest</span>
     : null;
   const drop = ctx.drop ? (
-    <span className="pill good" title={`Was ${formatPrice(ctx.drop.fromCents)} each at ${ctx.drop.retailer} when we last saw it (${ctx.drop.at.slice(0, 10)})`}>
+    <span className="pill good" title={`Was ${formatPrice(ctx.drop.fromCents)}${suffix} at ${ctx.drop.retailer} when we last saw it (${ctx.drop.at.slice(0, 10)})`}>
       ↓ {ctx.drop.pct}% since last time
     </span>
   ) : null;
@@ -44,7 +45,7 @@ export function PriceHistory({ ctx }: { ctx?: PriceContext }) {
       {drop}
       {badge}
       <Sparkline series={ctx.series} />
-      {ctx.typical !== null && ctx.sightings > 2 && <span className="muted">usually {formatPrice(ctx.typical)} each</span>}
+      {ctx.typical !== null && ctx.sightings > 2 && <span className="muted">usually {formatPrice(ctx.typical)}{suffix}</span>}
     </p>
   );
 }
@@ -62,6 +63,7 @@ export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, rep
           {d.retailer}
           {d.vitola_group ? ` · ${d.vitola_group}` : ""}
           {d.wrapper_group ? ` · ${d.wrapper_group} wrapper${d.attrs_source === "reference" ? " (looked up)" : ""}` : ""}
+          {categoryById(d.category).attributes.map((a) => (d.attributes?.[a.key] ? ` · ${d.attributes[a.key]}` : "")).join("")}
           {d.conditions ? ` · ${d.conditions}` : ""}
         </p>
         <p className={`ends ${end.tone}`}>
@@ -70,13 +72,13 @@ export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, rep
         </p>
         {d.promo_code && <p>Code <code>{d.promo_code}</code></p>}
         {d.kind === "promo" && !d.promo_code && <p className="muted">No code listed in the email{href ? "; the offer may apply only through its own link" : ""}</p>}
-        <PriceHistory ctx={ctx} />
+        <PriceHistory ctx={ctx} suffix={unitSuffix(d)} />
         <div className="actions">
           {href && <a className="btn accent" href={href} target="_blank" rel="noopener noreferrer nofollow">View at {d.retailer} ↗</a>}
           {(d.link_status === "mismatch" || d.link_status === "dead") && (
             <span className="pill warn" title={d.link_note ?? undefined}>{d.link_status === "dead" ? "Link broken" : "Link may be wrong"}</span>
           )}
-          {d.kind === "cigar" && d.product_key && <Link href={`/compare?q=${encodeURIComponent(d.product_key.replace(/\|/g, " "))}&all=1`} className="btn">Compare prices</Link>}
+          {d.product_key && <Link href={`/compare?key=${encodeURIComponent(d.product_key)}&all=1`} className="btn">Compare prices</Link>}
           {d.kind !== "accessory" && !signedIn && <Link href="/login" className="btn">Sign in to watch</Link>}
           {d.kind !== "accessory" && signedIn && (
             watching ? (
@@ -141,7 +143,7 @@ export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, rep
           </>
         )}
         {d.pack_label && !/^(starting at|from|as low as)$/i.test(d.pack_label.trim()) && <span className="muted">{d.pack_label}</span>}
-        {d.unit_price_cents !== null && <span className="unit">{formatPrice(d.unit_price_cents)} each</span>}
+        {d.unit_price_cents !== null && <span className="unit">{formatPrice(d.unit_price_cents)}{unitSuffix(d)}</span>}
         {d.original_price_cents !== null && <s className="muted">{formatPrice(d.original_price_cents)}</s>}
       </div>
     </article>

@@ -1,5 +1,5 @@
 import { cigars } from "./cigars";
-import type { CategoryConfig, UnitConfig } from "./types";
+import type { CategoryConfig, IdentityConfig, UnitConfig } from "./types";
 
 export type { CategoryConfig } from "./types";
 
@@ -33,3 +33,9 @@ export function unitFor(c: CategoryConfig, kind: string): UnitConfig | null {
   const own = c.kinds.find((k) => k.id === kind)?.unit;
   return own === undefined ? c.unit : own;
 }
+
+/** What makes two deals of this kind the same product, or null when the kind is never compared. */
+export const identityFor = (c: CategoryConfig, kind: string): IdentityConfig | null => c.kinds.find((k) => k.id === kind)?.identity ?? null;
+
+/** What follows a deal's price per unit: " each", "/ml", "/ball". */
+export const unitSuffix = (d: { category: string; kind: string }): string => (unitFor(categoryById(d.category), d.kind) ?? categoryById(d.category).unit).suffix;

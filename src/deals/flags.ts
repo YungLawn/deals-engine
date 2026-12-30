@@ -4,7 +4,7 @@ import { localDate } from "../lib/dates";
 
 export const FLAG_REASONS = {
   price: "Wrong price",
-  cigar: "Wrong cigar (brand, line or size)",
+  cigar: "Wrong product (brand, name or size)",
   pack: "Wrong pack size",
   expired: "Deal is over or link is broken",
   other: "Something else",

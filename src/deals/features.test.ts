@@ -51,13 +51,13 @@ test("deals that can't be pinned to one cigar get no key", () => {
 });
 
 test("unit price comes from the stated price or pack math", () => {
-  assert.equal(unitCents({ unit_price_cents: 900, sale_price_cents: 4500, pack_size: 5 }), 900);
-  assert.equal(unitCents({ unit_price_cents: null, sale_price_cents: 4500, pack_size: 5 }), 900);
-  assert.equal(unitCents({ unit_price_cents: null, sale_price_cents: 4500, pack_size: null }), null);
+  assert.equal(unitCents({ unit_price_cents: 900, sale_price_cents: 4500, unit_qty: 5 }), 900);
+  assert.equal(unitCents({ unit_price_cents: null, sale_price_cents: 4500, unit_qty: 5 }), 900);
+  assert.equal(unitCents({ unit_price_cents: null, sale_price_cents: 4500, unit_qty: null }), null);
 });
 
 test("watch query for a deal repeats no word", () => {
-  assert.equal(watchQueryFor({ title: "t", brand: "Oliva", line: "Oliva Serie V", vitola: "Robusto", vitola_group: null }), "oliva serie v robusto");
+  assert.equal(watchQueryFor({ title: "t", kind: "cigar", brand: "Oliva", line: "Oliva Serie V", vitola: "Robusto", vitola_group: null }), "oliva serie v robusto");
 });
 
 test("upsert stores the key and backfill repairs missing ones", () => {
@@ -521,4 +521,37 @@ test("rate limit: allows a burst up to the limit per address per minute, then re
   assert.equal(rateLimitPerMinute({}), 300);
   assert.equal(rateLimitPerMinute({ RATE_LIMIT_PER_MINUTE: "0" }), 0);
   assert.equal(rateLimitPerMinute({ RATE_LIMIT_PER_MINUTE: "abc" }), 300);
+});
+
+test("cigar keys are the ones they always were, behind a category prefix", () => {
+  const key = (line: string, vitola: string, vitola_group: string | null) => productKeyFor({ kind: "cigar", brand: "Oliva", line, vitola, vitola_group });
+  assert.equal(key("Oliva Serie V Melanio", "Robusto", null), "cigars|oliva|melanio serie v|robusto");
+  assert.equal(key("Serie V 5x50 Pack", "5x50", "Toro"), "cigars|oliva|serie v|toro");
+});
+
+test("a database from before categories keeps its deals, prices and matches, and accepts new kinds", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cat-"));
+  try {
+    const file = path.join(dir, "app.db");
+    const db = openDb(file);
+    db.prepare("INSERT INTO messages (message_id, sender_domain, from_addr, subject, received_at, auth_ok, status) VALUES ('m','r.com','a@r.com','s','2026-11-30',1,'extracted')").run();
+    upsertDeals(db, 1, "Alpha", [serieV({ unitPriceCents: undefined })], NOW);
+    // Put the table back the way v1.13.1 made it.
+    const old = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'deals'").get() as { sql: string }).sql;
+    db.exec("PRAGMA foreign_keys = OFF; DROP INDEX idx_deals_category; ALTER TABLE deals DROP COLUMN category; ALTER TABLE deals DROP COLUMN unit_qty; ALTER TABLE deals RENAME TO before");
+    db.exec(old.replace(/kind\s+TEXT NOT NULL/, "kind TEXT NOT NULL CHECK (kind IN ('cigar','sampler','accessory','promo','other'))").replace(/,\s*category[\s\S]*unit_qty\s+REAL/, ""));
+    db.exec("INSERT INTO deals SELECT * FROM before; DROP TABLE before; DROP TABLE deal_attributes; UPDATE deals SET product_key = 'oliva|melanio serie v|robusto'");
+    setState(db, "product_key_version", "1");
+    db.close();
+
+    const again = openDb(file);
+    const [d] = searchDeals(again, { now: NOW, category: "cigars" });
+    assert.equal(d.product_key, "cigars|oliva|melanio serie v|robusto");
+    assert.equal(unitCents(d), 900, "the pack size became the unit quantity");
+    again.prepare("UPDATE deals SET kind = 'anything'").run();
+    assert.deepEqual(again.prepare("PRAGMA foreign_key_check").all(), []);
+    again.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

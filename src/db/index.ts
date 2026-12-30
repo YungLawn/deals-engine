@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS deals (
   brand                TEXT,
   line                 TEXT,
   vitola               TEXT,
-  kind                 TEXT NOT NULL CHECK (kind IN ('cigar','sampler','accessory','promo','other')),
+  kind                 TEXT NOT NULL,
   pack_label           TEXT,
   pack_size            INTEGER,
   sale_price_cents     INTEGER,
@@ -87,8 +87,21 @@ CREATE TABLE IF NOT EXISTS deals (
   hidden               INTEGER NOT NULL DEFAULT 0,
   ended_on             TEXT,
   end_set_at           TEXT,
-  category             TEXT NOT NULL DEFAULT 'cigars'
+  category             TEXT NOT NULL DEFAULT 'cigars',
+  -- How many units (cigars, ml, balls) the sale price buys; empty when the email doesn't say for sure.
+  unit_qty             REAL
 );
+
+-- What a category's settings ask to know about a product (concentration, club type, ...). Cigars keep
+-- their vitola and wrapper in columns of deals.
+CREATE TABLE IF NOT EXISTS deal_attributes (
+  deal_id   INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+  key       TEXT NOT NULL,
+  raw       TEXT,
+  canonical TEXT,
+  PRIMARY KEY (deal_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_attributes_value ON deal_attributes(key, canonical);
 
 -- Banner images the model has already read, so a repeated banner is never paid for twice.
 CREATE TABLE IF NOT EXISTS image_reads (
@@ -204,7 +217,7 @@ const DEAL_COLUMNS = [
   "id", "retailer", "message_id", "title", "brand", "line", "vitola", "kind", "pack_label", "pack_size", "sale_price_cents",
   "original_price_cents", "unit_price_cents", "discount_pct", "promo_code", "conditions", "expires_at", "url", "search_text",
   "dedupe_key", "first_seen_at", "last_seen_at", "mail_count", "wrapper", "vitola_group", "wrapper_group", "ends_text", "attrs_source", "image_url",
-  "link_status", "link_checked_at", "link_url", "link_final_url", "link_title", "link_note", "product_key", "hidden", "ended_on", "end_set_at", "category",
+  "link_status", "link_checked_at", "link_url", "link_final_url", "link_title", "link_note", "product_key", "hidden", "ended_on", "end_set_at", "category", "unit_qty",
 ];
 
 const DEAL_INDEXES = `
@@ -234,7 +247,7 @@ function backfillUsernames(db: DatabaseSync): void {
 /**
  * Brings a database made by an older version up to date. Columns are added in place; the deals
  * table is rebuilt once because SQLite can't relax NOT NULL or a CHECK on an existing column
- * (deals may now have no price, and a new "promo" kind exists).
+ * (deals may now have no price, and each category has its own kinds).
  */
 function migrate(db: DatabaseSync): void {
   const msgCols = columnsOf(db, "messages");
@@ -258,6 +271,10 @@ function migrate(db: DatabaseSync): void {
   }
   if (!dealCols.includes("hidden")) db.exec("ALTER TABLE deals ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0");
   if (!dealCols.includes("category")) db.exec("ALTER TABLE deals ADD COLUMN category TEXT NOT NULL DEFAULT 'cigars'");
+  if (!dealCols.includes("unit_qty")) {
+    db.exec("ALTER TABLE deals ADD COLUMN unit_qty REAL");
+    db.exec("UPDATE deals SET unit_qty = pack_size"); // cigars are counted by the pack
+  }
   const userCols = columnsOf(db, "users");
   if (!userCols.includes("email_mode")) db.exec("ALTER TABLE users ADD COLUMN email_mode TEXT NOT NULL DEFAULT 'instant' CHECK (email_mode IN ('instant','daily','off'))");
   if (!userCols.includes("last_digest_on")) db.exec("ALTER TABLE users ADD COLUMN last_digest_on TEXT");
@@ -266,7 +283,7 @@ function migrate(db: DatabaseSync): void {
   backfillUsernames(db);
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username COLLATE NOCASE)");
   const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'deals'").get() as { sql: string }).sql;
-  if (!sql.includes("'promo'") || /sale_price_cents\s+INTEGER\s+NOT NULL/i.test(sql)) rebuildDeals(db);
+  if (/CHECK\s*\(\s*kind/i.test(sql) || /sale_price_cents\s+INTEGER\s+NOT NULL/i.test(sql)) rebuildDeals(db);
   db.exec(DEAL_INDEXES);
   const apiCols = columnsOf(db, "api_usage");
   if (!apiCols.includes("saved_calls")) db.exec("ALTER TABLE api_usage ADD COLUMN saved_calls INTEGER NOT NULL DEFAULT 0");
@@ -310,7 +327,7 @@ function clearUnreliablePackSizes(db: DatabaseSync): void {
   const rows = db.prepare("SELECT id, title, kind, pack_label, pack_size, conditions, brand FROM deals WHERE pack_size IS NOT NULL OR unit_price_cents IS NOT NULL").all() as {
     id: number; title: string; kind: string; pack_label: string | null; pack_size: number | null; conditions: string | null; brand: string | null;
   }[];
-  const clear = db.prepare("UPDATE deals SET pack_size = NULL, unit_price_cents = NULL WHERE id = ?");
+  const clear = db.prepare("UPDATE deals SET pack_size = NULL, unit_qty = NULL, unit_price_cents = NULL WHERE id = ?");
   for (const r of rows) {
     if (!perUnitPriceReliable({ title: r.title, kind: r.kind, packLabel: r.pack_label, packSize: r.pack_size, conditions: r.conditions, brand: r.brand })) clear.run(r.id);
   }

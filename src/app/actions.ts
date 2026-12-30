@@ -7,12 +7,13 @@ import { checkLinks, resetLinkChecks } from "@/links/check";
 import { revalidatePath } from "next/cache";
 import { getDb, getState } from "@/db";
 import { acceptTerms, changePassword, createUser, login, removeUser, resetPasswordById, setEmailMode, setUsername, temporaryPassword } from "@/auth/service";
-import { watchQueryFor } from "@/deals/product";
+import { loadAttributes } from "@/deals/attributes";
+import { productName, watchQueryFor, type ProductFields } from "@/deals/product";
 import { flagDeal, resolveFlagsForDeal, type Resolution } from "@/deals/flags";
 import { setDealEnd } from "@/deals/store";
 import { clearSession, getCurrentUser, requireAdmin, requireUser, setSessionCookie } from "@/auth/session";
 import { addWatch, deleteWatch, markAllRead, setWatchActive } from "@/alerts/engine";
-import { enabledCategories } from "@/categories";
+import { categoryById, enabledCategories } from "@/categories";
 import { approveSender, blockSender, removeSender, setSenderCategory } from "@/mail/senders";
 import { rereadSkipped, retryMessage } from "@/ingest/process";
 import { describePoll, runLivePoll } from "@/ingest/live";
@@ -172,15 +173,16 @@ export async function recheckLinksAction() {
 export async function watchDealAction(form: FormData) {
   const user = await requireUser();
   const db = getDb();
-  const deal = db.prepare("SELECT title, brand, line, vitola, vitola_group FROM deals WHERE id = ?").get(Number(form.get("id"))) as
-    | { title: string; brand: string | null; line: string | null; vitola: string | null; vitola_group: string | null }
-    | undefined;
+  const id = Number(form.get("id"));
+  const row = db.prepare("SELECT title, category, kind, brand, line, vitola, vitola_group FROM deals WHERE id = ?").get(id) as (ProductFields & { title: string; category: string }) | undefined;
+  const deal = row && { ...row, attributes: loadAttributes(db, [id]).get(id) };
   if (!deal) return;
-  const query = watchQueryFor(deal);
+  const category = categoryById(deal.category);
+  const query = watchQueryFor(deal, category);
   const exists = db.prepare("SELECT 1 FROM watches WHERE user_id = ? AND query = ?").get(user.id, query);
   if (!exists) {
     try {
-      addWatch(db, user.id, { query, label: [deal.brand, deal.line, deal.vitola_group ?? deal.vitola].filter(Boolean).join(" ") || deal.title }, new Date());
+      addWatch(db, user.id, { query, label: productName(deal, category) }, new Date());
     } catch (e) {
       redirect(`/alerts?error=${encodeURIComponent(e instanceof Error ? e.message : "Could not save")}`);
     }

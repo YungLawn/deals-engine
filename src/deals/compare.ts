@@ -3,7 +3,9 @@ import { localDate } from "../lib/dates";
 import { tokenize } from "../lib/text";
 import { STALE_AFTER_DAYS, type DealRow } from "./store";
 import { loadHistory, priceContext, type PriceContext } from "./history";
-import { UNIT_SQL } from "./product";
+import { categoryById } from "../categories";
+import { loadAttributes } from "./attributes";
+import { productName, UNIT_SQL } from "./product";
 
 export interface Offer {
   deal: DealRow;
@@ -26,7 +28,11 @@ export interface ProductGroup {
 
 export interface CompareOptions {
   q?: string;
-  /** Also list cigars only one retailer currently has. */
+  /** Category id. */
+  category?: string;
+  /** One product only, by its key. */
+  key?: string;
+  /** Also list products only one retailer currently has. */
   includeSingle?: boolean;
   limit?: number;
   now?: Date;
@@ -34,13 +40,13 @@ export interface CompareOptions {
 
 export interface CompareResult {
   groups: ProductGroup[];
-  /** Cigars matched across at least two retailers, and the count of single-retailer cigars left out. */
+  /** Products matched across at least two retailers, and the count of single-retailer products left out. */
   compared: number;
   singleOnly: number;
 }
 
 /**
- * Current cigar deals grouped by product, ranked by price per cigar. Deals reported wrong, hidden,
+ * Current deals grouped by product, ranked by price per unit. Deals reported wrong, hidden,
  * or whose link was found broken are left out so they can't be shown as "best".
  */
 export function compareProducts(db: DatabaseSync, opts: CompareOptions = {}): CompareResult {
@@ -53,7 +59,7 @@ export function compareProducts(db: DatabaseSync, opts: CompareOptions = {}): Co
          (SELECT COUNT(*) FROM deal_flags WHERE resolved_at IS NULL) AS flags, SUM(LENGTH(COALESCE(product_key, ''))) AS keys FROM deals`,
     )
     .get() as Record<string, unknown>;
-  const cacheKey = `${localDate(now)}|${Math.floor(now.getTime() / 600_000)}|${opts.q ?? ""}|${opts.includeSingle ? 1 : 0}|${opts.limit ?? ""}`;
+  const cacheKey = `${localDate(now)}|${Math.floor(now.getTime() / 600_000)}|${opts.q ?? ""}|${opts.category ?? ""}|${opts.key ?? ""}|${opts.includeSingle ? 1 : 0}|${opts.limit ?? ""}`;
   const version = JSON.stringify(v);
   let perDb = cache.get(db);
   if (!perDb) cache.set(db, (perDb = new Map()));
@@ -69,7 +75,6 @@ const cache = new WeakMap<DatabaseSync, Map<string, { version: string; result: C
 
 function computeCompare(db: DatabaseSync, opts: CompareOptions, now: Date): CompareResult {
   const where = [
-    "kind = 'cigar'",
     "hidden = 0",
     "product_key IS NOT NULL",
     `${UNIT_SQL} IS NOT NULL`,
@@ -78,11 +83,16 @@ function computeCompare(db: DatabaseSync, opts: CompareOptions, now: Date): Comp
     "ended_on IS NULL AND ((expires_at IS NOT NULL AND expires_at >= ?) OR (expires_at IS NULL AND last_seen_at >= ?))",
   ];
   const args: (string | number)[] = [localDate(now), new Date(now.getTime() - STALE_AFTER_DAYS * 86_400_000).toISOString()];
+  if (opts.category) (where.push("category = ?"), args.push(opts.category));
+  if (opts.key) (where.push("product_key = ?"), args.push(opts.key));
   for (const tok of tokenize((opts.q ?? "").slice(0, 100)).slice(0, 8)) {
     where.push("search_text LIKE ?");
     args.push(`% ${tok} %`);
   }
   const rows = db.prepare(`SELECT *, ${UNIT_SQL} AS unit_c FROM deals WHERE ${where.join(" AND ")}`).all(...args) as unknown as (DealRow & { unit_c: number })[];
+
+  const attributes = loadAttributes(db, rows.map((d) => d.id));
+  for (const d of rows) d.attributes = attributes.get(d.id);
 
   // Group by product, then by wrapper: a line's Maduro and Natural are different cigars. Deals that
   // state no wrapper join the others when the product has only one wrapper among current deals.
@@ -136,8 +146,7 @@ function computeCompare(db: DatabaseSync, opts: CompareOptions, now: Date): Comp
 
 function nameOf(g: { offers: Offer[] }): string {
   const d = g.offers[0].deal;
-  const parts = [d.brand, d.line && d.brand && d.line.toLowerCase().startsWith(d.brand.toLowerCase()) ? d.line.slice(d.brand.length).trim() : d.line, d.vitola_group ?? d.vitola].filter(Boolean);
-  return parts.join(" ") || d.title;
+  return productName(d, categoryById(d.category));
 }
 
 /** Most retailers first, then the biggest gap between cheapest and dearest (relative), then A to Z. */

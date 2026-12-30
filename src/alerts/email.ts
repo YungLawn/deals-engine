@@ -1,3 +1,4 @@
+import { unitSuffix } from "../categories";
 import type { DatabaseSync } from "node:sqlite";
 import nodemailer from "nodemailer";
 import { formatPrice } from "../lib/format";
@@ -33,7 +34,7 @@ export function createSmtpSender(env: NodeJS.ProcessEnv = process.env): SendFn |
 export function describeDeal(d: DealRow, stats?: EndStats): string {
   const bits = [`${d.title} (${d.retailer})`];
   if (d.sale_price_cents !== null) bits.push(formatPrice(d.sale_price_cents) + (d.pack_label ? ` for ${d.pack_label}` : ""));
-  if (d.unit_price_cents !== null) bits.push(`${formatPrice(d.unit_price_cents)} each`);
+  if (d.unit_price_cents !== null) bits.push(`${formatPrice(d.unit_price_cents)}${unitSuffix(d)}`);
   if (d.discount_pct !== null) bits.push(`${d.discount_pct}% off`);
   let line = bits.join(" — ");
   if (d.promo_code) line += `\n  Code: ${d.promo_code}`;

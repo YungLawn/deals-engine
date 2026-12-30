@@ -6,6 +6,7 @@ import { formatPrice } from "@/lib/format";
 import { describeEnd } from "@/lib/ends";
 import { estimateEnd, loadEndStats } from "@/deals/estimate";
 import { publicLink } from "@/lib/publicLink";
+import { enabledCategories, unitSuffix } from "@/categories";
 import { addWatchAction, deleteWatchAction, markReadAction, toggleWatchAction } from "../actions";
 
 export default async function Alerts({ searchParams }: { searchParams: Promise<{ q?: string; error?: string }> }) {
@@ -15,6 +16,8 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
   const stats = loadEndStats(db);
   const alerts = listAlerts(db, user.id, { limit: 100 });
   const watches = listWatches(db, user.id);
+  const categories = enabledCategories();
+  const unit = categories.length === 1 ? categories[0].unit.noun : "unit";
   const unread = alerts.filter((a) => !a.read_at).length;
 
   return (
@@ -23,13 +26,13 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
         <h2>New watch</h2>
         {error && <p className="error">{error}</p>}
         <form action={addWatchAction} className="row">
-          <label>Words to match<input name="query" defaultValue={q} placeholder="e.g. Padron 1964" required /></label>
-          <label>Max $ per cigar<input name="max" inputMode="decimal" placeholder="optional" size={8} /></label>
+          <label>Words to match<input name="query" defaultValue={q} placeholder={`e.g. ${categories[0].prompt.examples.brand} ${categories[0].prompt.examples.line}`} required /></label>
+          <label>Max $ per {unit}<input name="max" inputMode="decimal" placeholder="optional" size={8} /></label>
           <label>Min % off<input name="discount" inputMode="numeric" placeholder="optional" size={6} /></label>
           <label>Name<input name="label" placeholder="optional" /></label>
           <button className="primary">Add watch</button>
         </form>
-        <p className="muted">You&apos;re alerted when a new deal contains all of the words and meets your limits. Deals with no per-cigar price never match a price limit.</p>
+        <p className="muted">You&apos;re alerted when a new deal contains all of the words and meets your limits. Deals with no price per {unit} never match a price limit.</p>
       </section>
 
       <section>
@@ -51,7 +54,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
               {a.deal.sale_price_cents !== null ? (
                 <>
                   <strong>{formatPrice(a.deal.sale_price_cents)}</strong>
-                  {a.deal.unit_price_cents !== null && <span className="unit">{formatPrice(a.deal.unit_price_cents)} each</span>}
+                  {a.deal.unit_price_cents !== null && <span className="unit">{formatPrice(a.deal.unit_price_cents)}{unitSuffix(a.deal)}</span>}
                   {a.deal.discount_pct !== null && <span className="pill">{a.deal.discount_pct}% off</span>}
                 </>
               ) : (

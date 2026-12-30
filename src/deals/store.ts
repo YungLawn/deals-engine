@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import { coreTokens, stem, tokenize } from "../lib/text";
 import type { ExtractedDeal } from "../extract/schema";
 import { addDays, localDate } from "../lib/dates";
-import { vitolaGroup, wrapperGroup } from "./attributes";
+import { loadAttributes, readAttributes, saveAttributes, valuesOf, vitolaGroup, wrapperGroup, type AttributeValues } from "./attributes";
 import { DEFAULT_CATEGORY } from "../categories";
 import type { CategoryConfig } from "../categories/types";
-import { productKeyFor } from "./product";
+import { productKeyFor, type ProductFields } from "./product";
 
 export interface DealRow {
   id: number;
@@ -27,6 +27,8 @@ export interface DealRow {
   kind: string;
   pack_label: string | null;
   pack_size: number | null;
+  /** How many units (cigars, ml, balls) the price buys. */
+  unit_qty: number | null;
   /** Null for deals that state only a discount. */
   sale_price_cents: number | null;
   original_price_cents: number | null;
@@ -48,7 +50,7 @@ export interface DealRow {
   link_final_url: string | null;
   /** The email link the link check was run on. */
   link_url: string | null;
-  /** Brand, line and vitola, normalized; null when the deal can't be matched to a specific cigar. */
+  /** Category, brand, line and identifying attributes, normalized; null when the deal can't be matched to a specific product. */
   product_key: string | null;
   /** 1 when an admin removed the deal after it was reported wrong. */
   hidden: number;
@@ -58,6 +60,8 @@ export interface DealRow {
   end_set_at: string | null;
   /** Emails read from this deal's sender since it was last advertised (filled in by searchDeals). */
   mails_since?: number;
+  /** Canonical attribute values other than vitola and wrapper (filled in by searchDeals). */
+  attributes?: AttributeValues;
 }
 
 /** Deals with no stated end date are treated as over this long after we last saw them. */
@@ -104,9 +108,9 @@ export function sameDeal(a: DealSig, b: DealSig): boolean {
 /** Words are stored space-padded so a whole-word match is `LIKE '% word %'`. */
 export function searchTextFor(
   retailer: string,
-  d: { title: string; brand?: string | null; line?: string | null; vitola?: string | null; wrapper?: string | null; vitolaGroup?: string | null; wrapperGroup?: string | null },
+  d: { title: string; brand?: string | null; line?: string | null; vitola?: string | null; wrapper?: string | null; vitolaGroup?: string | null; wrapperGroup?: string | null; extra?: (string | null)[] },
 ): string {
-  const words = new Set(tokenize([retailer, d.title, d.brand, d.line, d.vitola, d.wrapper, d.vitolaGroup, d.wrapperGroup].filter(Boolean).join(" ")));
+  const words = new Set(tokenize([retailer, d.title, d.brand, d.line, d.vitola, d.wrapper, d.vitolaGroup, d.wrapperGroup, ...(d.extra ?? [])].filter(Boolean).join(" ")));
   return ` ${[...words].join(" ")} `;
 }
 
@@ -130,7 +134,7 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
     `UPDATE deals SET title = ?, kind = ?, pack_label = COALESCE(?, pack_label), pack_size = COALESCE(?, pack_size),
        sale_price_cents = ?, original_price_cents = ?, unit_price_cents = ?, discount_pct = COALESCE(?, discount_pct),
        brand = COALESCE(?, brand), line = COALESCE(?, line), vitola = COALESCE(?, vitola), wrapper = COALESCE(?, wrapper),
-       vitola_group = COALESCE(?, vitola_group), wrapper_group = COALESCE(?, wrapper_group), search_text = ?, dedupe_key = ?
+       vitola_group = COALESCE(?, vitola_group), wrapper_group = COALESCE(?, wrapper_group), unit_qty = COALESCE(?, unit_qty), search_text = ?, dedupe_key = ?
      WHERE id = ?`,
   );
   // An email read late (or out of order) never moves the dates the wrong way.
@@ -145,14 +149,21 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
   const insert = db.prepare(
     `INSERT INTO deals (retailer, message_id, title, brand, line, vitola, kind, pack_label, pack_size,
        sale_price_cents, original_price_cents, unit_price_cents, discount_pct, promo_code, conditions,
-       expires_at, url, search_text, dedupe_key, first_seen_at, last_seen_at, wrapper, vitola_group, wrapper_group, ends_text, image_url, product_key, category)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       expires_at, url, search_text, dedupe_key, first_seen_at, last_seen_at, wrapper, vitola_group, wrapper_group, ends_text, image_url, product_key, category, unit_qty)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const rekey = db.prepare("SELECT kind, brand, line, vitola, vitola_group FROM deals WHERE id = ?");
   const setKey = db.prepare("UPDATE deals SET product_key = ? WHERE id = ?");
 
   const out: UpsertResult = { newIds: [], updated: 0 };
   for (const d of deals) {
+    const stored = readAttributes(category, d.title, d.attributes);
+    // Cigars are the only category with these columns; elsewhere a "maduro" in a title means nothing.
+    const has = (column: string) => category.attributes.some((a) => a.column === column);
+    const vg = has("vitola") ? vitolaGroup(d.vitola, d.title) : null;
+    const wg = has("wrapper") ? wrapperGroup(d.wrapper, d.title) : null;
+    const text = searchTextFor(retailer, { ...d, vitolaGroup: vg, wrapperGroup: wg, extra: stored.flatMap((a) => [a.raw, a.canonical]) });
+    const unitQty = d.unitQty ?? null;
     const key = dedupeKey(retailer, d);
     const price = d.salePriceCents ?? null;
     const sig: DealSig = { title: d.title, packSize: d.packSize ?? null, salePriceCents: price, discountPct: d.discountPct ?? null };
@@ -162,15 +173,15 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
       const match = pool.find((c) => sameDeal(sig, c));
       existing = match;
       if (match && match.salePriceCents === null && price !== null) {
-        const vg = vitolaGroup(d.vitola, d.title);
-        const wg = wrapperGroup(d.wrapper, d.title);
         pricePending.run(
           d.title, d.kind, d.packLabel ?? null, d.packSize ?? null, price, d.originalPriceCents ?? null, d.unitPriceCents ?? null, d.discountPct ?? null,
-          d.brand ?? null, d.line ?? null, d.vitola ?? null, d.wrapper ?? null, vg, wg,
-          searchTextFor(retailer, { ...d, vitolaGroup: vg, wrapperGroup: wg }), key, match.id,
+          d.brand ?? null, d.line ?? null, d.vitola ?? null, d.wrapper ?? null, vg, wg, unitQty,
+          text, key, match.id,
         );
+        saveAttributes(db, match.id, stored);
         // The merge may have filled in a brand, line or vitola, so the product match can change.
-        setKey.run(productKeyFor(rekey.get(match.id) as unknown as Parameters<typeof productKeyFor>[0]), match.id);
+        const now = rekey.get(match.id) as unknown as ProductFields;
+        setKey.run(productKeyFor({ ...now, attributes: loadAttributes(db, [match.id]).get(match.id) }, category), match.id);
       }
     }
     if (existing) {
@@ -178,17 +189,16 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
       out.updated++;
       continue;
     }
-    const vg = vitolaGroup(d.vitola, d.title);
-    const wg = wrapperGroup(d.wrapper, d.title);
     const r = insert.run(
       retailer, messageRowId, d.title, d.brand ?? null, d.line ?? null, d.vitola ?? null, d.kind,
       d.packLabel ?? null, d.packSize ?? null, price, d.originalPriceCents ?? null,
       d.unitPriceCents ?? null, d.discountPct ?? null, d.promoCode ?? null, d.conditions ?? null,
-      d.expiresAt ?? null, d.url ?? null, searchTextFor(retailer, { ...d, vitolaGroup: vg, wrapperGroup: wg }), key, ts, ts,
+      d.expiresAt ?? null, d.url ?? null, text, key, ts, ts,
       d.wrapper ?? null, vg, wg, d.endsText ?? null, d.imageUrl ?? null,
-      productKeyFor({ kind: d.kind, brand: d.brand ?? null, line: d.line ?? null, vitola: d.vitola ?? null, vitola_group: vg }),
-      category.id,
+      productKeyFor({ kind: d.kind, brand: d.brand ?? null, line: d.line ?? null, vitola: d.vitola ?? null, vitola_group: vg, attributes: valuesOf(stored) }, category),
+      category.id, unitQty,
     );
+    saveAttributes(db, Number(r.lastInsertRowid), stored);
     out.newIds.push(Number(r.lastInsertRowid));
   }
   return out;
@@ -218,6 +228,9 @@ export function setDealEnd(db: DatabaseSync, dealId: number, date: string | null
   db.prepare("UPDATE deals SET expires_at = ?, end_set_at = ?, ended_on = NULL WHERE id = ?").run(date, now.toISOString(), dealId);
 }
 
+/** Attributes stored in columns of deals rather than in deal_attributes. */
+const COLUMNS: Record<string, string | undefined> = { vitola: "vitola_group", wrapper: "wrapper_group" };
+
 export type DealSort = "newest" | "unit" | "discount" | "ending";
 
 export interface DealFilters {
@@ -226,14 +239,13 @@ export interface DealFilters {
   /** Category id. */
   category?: string;
   kind?: string;
-  /** Dollars-per-cigar ceiling, in cents. */
+  /** Ceiling on the price per unit, in cents. */
   maxUnitCents?: number;
   minDiscountPct?: number;
   /** Brand as spelled in listBrands (matched case-insensitively). */
   brand?: string;
-  /** Canonical names from listFacets (e.g. "Robusto", "Maduro"). */
-  vitola?: string;
-  wrapper?: string;
+  /** Canonical values from listFacets by attribute key, e.g. { vitola: "Robusto", wrapper: "Maduro" }. */
+  attributes?: AttributeValues;
   /** Only deals with a stated end date within the next N days (today counts). */
   endsWithinDays?: number;
   /** Include deals that have ended or gone stale. */
@@ -273,8 +285,11 @@ export function searchDeals(db: DatabaseSync, f: DealFilters = {}): DealRow[] {
   if (f.category) (where.push("category = ?"), args.push(f.category));
   if (f.kind) (where.push("kind = ?"), args.push(f.kind));
   if (f.brand) (where.push("brand = ? COLLATE NOCASE"), args.push(f.brand));
-  if (f.vitola) (where.push("vitola_group = ?"), args.push(f.vitola));
-  if (f.wrapper) (where.push("wrapper_group = ?"), args.push(f.wrapper));
+  for (const [key, value] of Object.entries(f.attributes ?? {})) {
+    const column = COLUMNS[key];
+    if (column) (where.push(`${column} = ?`), args.push(value));
+    else (where.push("EXISTS (SELECT 1 FROM deal_attributes a WHERE a.deal_id = deals.id AND a.key = ? AND a.canonical = ?)"), args.push(key, value));
+  }
   if (f.endsWithinDays !== undefined) {
     const today = localDate(now);
     where.push("expires_at IS NOT NULL AND expires_at >= ? AND expires_at <= ?");
@@ -295,9 +310,12 @@ export function searchDeals(db: DatabaseSync, f: DealFilters = {}): DealRow[] {
     : "last_seen_at DESC, id DESC";
   const limit = Math.min(Math.max(f.limit ?? 100, 1), 500);
 
-  return db
+  const rows = db
     .prepare(`SELECT deals.*, ${MAILS_SINCE_SQL} AS mails_since FROM deals ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit}`)
     .all(...args) as unknown as DealRow[];
+  const attributes = loadAttributes(db, rows.map((d) => d.id));
+  for (const d of rows) d.attributes = attributes.get(d.id);
+  return rows;
 }
 
 export interface Facet {
@@ -305,13 +323,18 @@ export interface Facet {
   count: number;
 }
 
-/** The vitolas and wrappers that actually appear in current cigar deals, for the filter dropdowns. */
-export function listFacets(db: DatabaseSync, now: Date = new Date()): { vitolas: Facet[]; wrappers: Facet[] } {
-  const active = "kind = 'cigar' AND hidden = 0 AND ended_on IS NULL AND ((expires_at IS NOT NULL AND expires_at >= ?) OR (expires_at IS NULL AND last_seen_at >= ?))";
-  const args = [localDate(now), new Date(now.getTime() - STALE_AFTER_DAYS * DAY).toISOString()];
-  const q = (col: string) =>
-    db.prepare(`SELECT ${col} AS name, COUNT(*) AS count FROM deals WHERE ${active} AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY count DESC, name`).all(...args) as unknown as Facet[];
-  return { vitolas: q("vitola_group"), wrappers: q("wrapper_group") };
+/** The values of a kind's filterable attributes that appear in current deals, by attribute key, for the filter dropdowns. */
+export function listFacets(db: DatabaseSync, category: CategoryConfig, kind: string, now: Date = new Date()): Record<string, Facet[]> {
+  const active = "category = ? AND kind = ? AND hidden = 0 AND ended_on IS NULL AND ((expires_at IS NOT NULL AND expires_at >= ?) OR (expires_at IS NULL AND last_seen_at >= ?))";
+  const args = [category.id, kind, localDate(now), new Date(now.getTime() - STALE_AFTER_DAYS * DAY).toISOString()];
+  const out: Record<string, Facet[]> = {};
+  for (const a of category.attributes) {
+    if (!a.filterFor?.includes(kind)) continue;
+    const column = COLUMNS[a.key];
+    const [value, from, key] = column ? [column, "deals", []] : ["a.canonical", "deals JOIN deal_attributes a ON a.deal_id = deals.id AND a.key = ?", [a.key]];
+    out[a.key] = db.prepare(`SELECT ${value} AS name, COUNT(*) AS count FROM ${from} WHERE ${active} AND ${value} IS NOT NULL GROUP BY ${value} ORDER BY count DESC, name`).all(...key, ...args) as unknown as Facet[];
+  }
+  return out;
 }
 
 /** Brands that appear in current deals (any type), spelled the way they most often appear. */
