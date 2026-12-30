@@ -68,7 +68,7 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
             <div className="price">
               <span className="pill">Save {g.savingsPct}%</span>
               <strong>{formatPrice(g.offers[0].unit)}</strong>
-              <span className="unit">{formatPrice(g.savingsCents)} less{unitSuffix(g.offers[0].deal)} than {g.offers[1].deal.retailer}</span>
+              <span className="unit">{formatPrice(g.savingsCents)}{unitSuffix(g.offers[0].deal)} less than {g.offers[1].deal.retailer}</span>
             </div>
           )}
         </article>

@@ -28,6 +28,7 @@ Retailer newsletters ─▶ Gmail inbox ─IMAP─▶ trust checks ─▶ cleanu
 
 - **Intake (`src/mail`, `src/ingest`):** a poller reads the inbox every 30 minutes. Nothing from a sender is read until an admin approves it, and even then only if Gmail's own authentication check says the mail really came from that domain.
 - **Extraction (`src/extract`):** each email is cleaned (hidden text, footers and tracking pixels removed, links numbered) and sent to Claude with its banner images, since many shops print their deals inside pictures. Claude returns structured deals; every field is validated in code and implausible rows are dropped.
+- **Categories (`src/categories`):** what the app knows about cigars, fragrance and golf lives in one settings file each: what to ask the model for, what a unit is (a cigar, a millilitre, a ball), and what makes two listings the same product. The shared code never asks which category it is handling. Snapshot tests hold the cigar prompt to its original wording, so adding a category can't quietly change an existing one.
 - **Storage and matching (`src/db`, `src/deals`):** deals are de-duplicated across emails, and a normalised product key (brand, line, size) matches the same cigar across shops for Compare and price history.
 - **Features (`src/app`, `src/alerts`, `src/links`):** server-rendered pages, watches and alerts, and a link checker that opens each deal's link once to confirm it leads to the right product.
 - **Operations (`src/ops`):** daily backups, warning emails when the inbox or the model stops working, and cost limits.

@@ -152,6 +152,12 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
       continue;
     }
 
+    // A trade-in bonus pays for what someone sends in; it isn't a discount on anything for sale.
+    if (salePriceCents === undefined && category.filters.notADeal?.some((re) => re.test(`${title} ${clean(o.conditions, 200) ?? ""}`))) {
+      problems.push(`Dropped deal #${i + 1}: not a discount on a product ("${title.slice(0, 60)}").`);
+      continue;
+    }
+
     const kindGiven = typeof o.kind === "string" && kinds.includes(o.kind) ? o.kind : "other";
     // A pack size that can't give a real price per unit (a box of unknown size, a "starting at" price)
     // is dropped, so no misleading "each" price is shown or used for sorting and Compare.

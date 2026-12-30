@@ -1,10 +1,12 @@
 import { cigars } from "./cigars";
+import { fragrance } from "./fragrance";
+import { golf } from "./golf";
 import type { CategoryConfig, IdentityConfig, UnitConfig } from "./types";
 
 export type { CategoryConfig } from "./types";
 
 /** Every category the app knows. Adding one means writing its settings file and listing it here. */
-export const CATEGORIES: readonly CategoryConfig[] = [cigars];
+export const CATEGORIES: readonly CategoryConfig[] = [cigars, fragrance, golf];
 
 /** The category of anything saved before categories existed. */
 export const DEFAULT_CATEGORY = cigars;

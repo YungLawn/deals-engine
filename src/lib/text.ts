@@ -2,10 +2,12 @@ const STOPWORDS = new Set(["cigar", "cigars", "the"]);
 
 /**
  * Lowercase word tokens. Sizes are normalized so `5" x 54`, `5 x 54` and `5x54` all
- * become "5x54", and "5.5" keeps its dot. "cigar(s)" and "the" are dropped.
+ * become "5x54", and "5.5" keeps its dot. Accents are dropped, so "Lancôme" and "Lancome" match. "cigar(s)" and "the" are dropped.
  */
 export function tokenize(text: string): string[] {
   return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[“”"'’]/g, "")
     .replace(/(\d)\s*[x×]\s*(\d)/g, "$1x$2")
@@ -28,7 +30,7 @@ export const stem = (t: string) => (t.length > 3 && t.endsWith("s") && !t.endsWi
 const GENERIC = new Set(["cigar", "deal", "sale", "special", "offer", "save", "off", "pack", "box", "sampler", "each", "only", "free", "shipping", "new", "best", "the", "and", "for", "with", "of", "a", "up", "to"]);
 
 /** The distinctive words of a title: stemmed, without generic words or "up to 82% off" phrasing. */
-export function coreTokens(title: string): Set<string> {
+export function coreTokens(title: string, common: readonly string[] = []): Set<string> {
   const plain = title.replace(/\b(up to\s*)?\d+(\.\d+)?\s*%(\s*off)?/gi, " ");
-  return new Set(tokenize(plain).map(stem).filter((t) => !GENERIC.has(t)));
+  return new Set(tokenize(plain).map(stem).filter((t) => !GENERIC.has(t) && !common.includes(t)));
 }

@@ -6,7 +6,7 @@ import { addDays, localDate } from "../lib/dates";
 import { loadAttributes, readAttributes, saveAttributes, valuesOf, vitolaGroup, wrapperGroup, type AttributeValues } from "./attributes";
 import { DEFAULT_CATEGORY } from "../categories";
 import type { CategoryConfig } from "../categories/types";
-import { productKeyFor, type ProductFields } from "./product";
+import { differentProducts, productKeyFor, type ProductFields } from "./product";
 
 export interface DealRow {
   id: number;
@@ -125,8 +125,8 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
   const ts = now.toISOString();
   const find = db.prepare("SELECT id FROM deals WHERE dedupe_key = ?");
   const candidates = db.prepare(
-    `SELECT id, title, pack_size AS packSize, sale_price_cents AS salePriceCents, discount_pct AS discountPct FROM deals
-     WHERE retailer = ? COLLATE NOCASE AND ((? IS NOT NULL AND sale_price_cents = ?) OR (? IS NULL AND sale_price_cents IS NULL AND discount_pct = ?)
+    `SELECT id, title, pack_size AS packSize, sale_price_cents AS salePriceCents, discount_pct AS discountPct, product_key FROM deals
+     WHERE category = ? AND retailer = ? COLLATE NOCASE AND ((? IS NOT NULL AND sale_price_cents = ?) OR (? IS NULL AND sale_price_cents IS NULL AND discount_pct = ?)
        OR ((sale_price_cents IS NULL) != (? IS NULL)))`,
   );
   /** A discount-only deal that turns out to have a price (same offer, seen with its price) takes the price. */
@@ -164,13 +164,16 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
     const wg = has("wrapper") ? wrapperGroup(d.wrapper, d.title) : null;
     const text = searchTextFor(retailer, { ...d, vitolaGroup: vg, wrapperGroup: wg, extra: stored.flatMap((a) => [a.raw, a.canonical]) });
     const unitQty = d.unitQty ?? null;
+    const productKey = productKeyFor({ kind: d.kind, brand: d.brand ?? null, line: d.line ?? null, vitola: d.vitola ?? null, vitola_group: vg, attributes: valuesOf(stored) }, category);
     const key = dedupeKey(retailer, d);
     const price = d.salePriceCents ?? null;
     const sig: DealSig = { title: d.title, packSize: d.packSize ?? null, salePriceCents: price, discountPct: d.discountPct ?? null };
     let existing = find.get(key) as { id: number } | undefined;
     if (!existing) {
-      const pool = candidates.all(retailer, price, price, price, sig.discountPct, price) as unknown as (DealSig & { id: number })[];
-      const match = pool.find((c) => sameDeal(sig, c));
+      const pool = candidates.all(category.id, retailer, price, price, price, sig.discountPct, price) as unknown as (DealSig & { id: number; product_key: string | null })[];
+      const alike = pool.filter((c) => sameDeal(sig, c));
+      const known = loadAttributes(db, alike.map((c) => c.id));
+      const match = alike.find((c) => !differentProducts(category, { product_key: productKey, attributes: valuesOf(stored) }, { ...c, attributes: known.get(c.id) }));
       existing = match;
       if (match && match.salePriceCents === null && price !== null) {
         pricePending.run(
@@ -195,7 +198,7 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
       d.unitPriceCents ?? null, d.discountPct ?? null, d.promoCode ?? null, d.conditions ?? null,
       d.expiresAt ?? null, d.url ?? null, text, key, ts, ts,
       d.wrapper ?? null, vg, wg, d.endsText ?? null, d.imageUrl ?? null,
-      productKeyFor({ kind: d.kind, brand: d.brand ?? null, line: d.line ?? null, vitola: d.vitola ?? null, vitola_group: vg, attributes: valuesOf(stored) }, category),
+      productKey,
       category.id, unitQty,
     );
     saveAttributes(db, Number(r.lastInsertRowid), stored);

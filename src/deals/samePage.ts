@@ -5,6 +5,7 @@ import { localDate } from "../lib/dates";
 import { tx } from "../db";
 import { categoryById } from "../categories";
 import { loadAttributes, type AttributeValues } from "./attributes";
+import { differentProducts } from "./product";
 
 /** Days a deal can go unadvertised and still be the same run when it shows up again on its page. */
 const MAX_GAP_DAYS = 4;
@@ -27,6 +28,7 @@ interface Row {
   discount_pct: number | null;
   sale_price_cents: number | null;
   category: string;
+  product_key: string | null;
   attributes?: AttributeValues;
 }
 
@@ -68,26 +70,19 @@ function endOf(r: Row): string | null {
 function sameSaleTitles(a: Row, b: Row): boolean {
   if (a.sale_price_cents !== null && b.sale_price_cents !== null && a.sale_price_cents !== b.sale_price_cents) return false;
   if (a.discount_pct !== null && b.discount_pct !== null && a.discount_pct !== b.discount_pct) return false;
-  if (similarTitles(a.title, b.title)) return true;
+  if (similarTitles(a, b)) return true;
   if (a.discount_pct === null || a.discount_pct !== b.discount_pct) return false;
-  const [x, y] = [coreTokens(a.title), coreTokens(b.title)];
+  const [x, y] = [distinctive(a), distinctive(b)];
   const [small, big] = x.size <= y.size ? [x, y] : [y, x];
   return small.size > 0 && [...small].every((t) => big.has(t));
 }
 
-/** Two sizes of one fragrance share a page and most of a title, but they are two deals. Which attributes count is a category setting. */
-function differentProducts(a: Row, b: Row): boolean {
-  if (a.category !== b.category) return true;
-  return categoryById(a.category).matching.separateBy.some((key) => {
-    const [x, y] = [a.attributes?.[key], b.attributes?.[key]];
-    return !!x && !!y && x !== y;
-  });
-}
+/** A title's words, without the ones most titles in its category have. */
+const distinctive = (r: Row) => coreTokens(r.title, categoryById(r.category).matching.commonWords);
 
 /** Most of the shorter title's distinctive words appear in the longer one. */
-function similarTitles(a: string, b: string): boolean {
-  const x = coreTokens(a);
-  const y = coreTokens(b);
+function similarTitles(a: Row, b: Row): boolean {
+  const [x, y] = [distinctive(a), distinctive(b)];
   const shared = [...x].filter((t) => y.has(t)).length;
   return shared >= 2 && shared / Math.min(x.size, y.size) >= 0.6;
 }
@@ -106,7 +101,7 @@ export function mergeSamePageDeals(db: DatabaseSync, now: Date = new Date()): nu
   const rows = db
     .prepare(
       `SELECT id, retailer, title, first_seen_at, last_seen_at, mail_count, expires_at, end_set_at, ended_on, link_final_url, link_url, url,
-         promo_code, discount_pct, sale_price_cents, category FROM deals
+         promo_code, discount_pct, sale_price_cents, category, product_key FROM deals
        WHERE hidden = 0 AND last_seen_at >= ?
        ORDER BY first_seen_at, id`,
     )
@@ -141,7 +136,7 @@ export function mergeSamePageDeals(db: DatabaseSync, now: Date = new Date()): nu
       for (let i = 1; i < alive.length; i++) {
         const b = alive[i];
         const j = alive.slice(0, i).findIndex((a) => {
-          if (differentProducts(a, b) || !alike(a, b) || a.ended_on) return false;
+          if (a.category !== b.category || differentProducts(categoryById(a.category), a, b) || !alike(a, b) || a.ended_on) return false;
           if (a.expires_at && a.expires_at < localDate(new Date(b.first_seen_at))) return false;
           return Date.parse(b.first_seen_at) - Date.parse(a.last_seen_at) <= MAX_GAP_DAYS * DAY;
         });
@@ -169,9 +164,9 @@ export function mergeSamePageDeals(db: DatabaseSync, now: Date = new Date()): nu
       }
     }
   };
-  pass(pageOf, (a, b) => similarTitles(a.title, b.title));
+  pass(pageOf, (a, b) => similarTitles(a, b));
   // A code for the whole store covers many products, and two can cost the same.
-  pass(codeOf, (a, b) => categoryById(a.category).matching.sameCodeIsSameDeal || a.sale_price_cents === null || similarTitles(a.title, b.title));
+  pass(codeOf, (a, b) => categoryById(a.category).matching.sameCodeIsSameDeal || a.sale_price_cents === null || similarTitles(a, b));
   pass(endOf, sameSaleTitles, (a, b) => {
     // Keep the copy with a price; between two, the more specific title; otherwise the newer one.
     if ((a.sale_price_cents !== null) !== (b.sale_price_cents !== null)) return a.sale_price_cents !== null ? "a" : "b";

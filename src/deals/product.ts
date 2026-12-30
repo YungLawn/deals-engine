@@ -30,7 +30,7 @@ function withAliases(text: string | null, aliases: Record<string, string> = {}):
 }
 
 /** Changing how keys are built (not what a category puts in them) means raising this, to re-key every deal. */
-const KEY_FORMAT = 2;
+const KEY_FORMAT = 3;
 
 /**
  * What makes two deals the same product for comparing prices: same category, brand and line, plus the
@@ -50,11 +50,32 @@ export function productKeyFor(d: ProductFields, category: CategoryConfig = DEFAU
   if (brand.length === 0 || line.length === 0) return null;
   const parts = [category.id, brand.join(" "), line.join(" ")];
   for (const part of identity.attributes) {
-    const value = words(identityValue(category, part, d));
-    if (value.length === 0 && !part.assumed) return null;
-    parts.push(value.join(" "));
+    const value = identityValue(category, part, d);
+    // Canonical values are clean already; a cigar's vitola can be the email's own words.
+    const text = category.attributes.find((a) => a.key === part.key)?.column ? words(value).join(" ") : (value ?? "").toLowerCase();
+    if (!text && !part.assumed) return null;
+    parts.push(text);
   }
   return parts.join("|");
+}
+
+/** What is known about which product a deal is for. */
+export interface Identified {
+  product_key: string | null;
+  attributes?: AttributeValues;
+}
+
+/**
+ * Whether two deals are certainly for different products, however alike their titles: two sizes of one
+ * fragrance share a page and most of a title. What sets deals apart is a category setting.
+ */
+export function differentProducts(category: CategoryConfig, a: Identified, b: Identified): boolean {
+  const { separateBy, commonWords } = category.matching;
+  if (commonWords && a.product_key && b.product_key && a.product_key !== b.product_key) return true;
+  return separateBy.some((key) => {
+    const [x, y] = [a.attributes?.[key], b.attributes?.[key]];
+    return !!x && !!y && x !== y;
+  });
 }
 
 /** "Oliva Serie V Robusto": brand, line and the attributes that identify it, each said once. */

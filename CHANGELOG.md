@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0 — Fragrance and golf (2026-12-30)
+- **Two new categories**, each one settings file. They are first drafts, written from how shops word their offers and not yet tuned on real emails.
+- **Fragrance** is priced per ml. The model copies the size as printed and the code converts it, because models are unreliable at arithmetic: "3.4 oz" becomes the 100 ml on the box. The same bottle has to match on brand, name, concentration and size. A tester is a product of its own, so it never shows as the best price for a boxed bottle.
+- **Golf** prices balls per ball and clubs as one item. "2 dozen" is read as 24 balls whatever the model counted. Used, left-handed, graphite and differently made-up iron sets are separate products, and so are overruns and colored balls. Trade-in bonuses are left out: they aren't a discount on anything for sale.
+- **Look-alike products stay apart.** Nearly every fragrance title says "eau de parfum spray", which made different perfumes look like one deal, especially at a shop selling several at the same price under the same code. Those words no longer count when comparing titles, and two deals known to be different products are never merged. Cigar merging is unchanged.
+- **Accents don't matter** in search and matching: "Lancôme" is "Lancome".
+- **`npm run trial:report`** measures each category over a range of dates against the trial's pass bars: emails per shop, emails with a real deal, stated end dates, products matched across shops, trustworthy unit prices, and tokens per deal (compared with another copy of the database if one is given). It prints counts only. `--sample 30` also writes random deals to a CSV for checking by hand.
+- 208 tests.
+
 ## 1.16.0 — Attributes, unit prices and matching read from settings (2026-12-30)
 - **A category can have its own attributes.** They are stored one per row in a new `deal_attributes` table, shown on deals, searchable, and offered as filters. Cigars keep their vitola and wrapper columns for now, so nothing about them had to be migrated.
 - **"Price per unit" no longer means "divided by the pack size".** Each deal stores how many units its price buys. For cigars that is still the pack size; a category can instead count a measured attribute (two 50 ml bottles are 100 ml) or price an item as a whole. When the number isn't certain it is left empty, and so is the unit price.

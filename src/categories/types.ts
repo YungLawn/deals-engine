@@ -86,6 +86,12 @@ export interface MatchingConfig {
   separateBy: string[];
   /** Whether one coupon code at one price is one offer whatever the titles say. Not where a code covers many products at the same price. */
   sameCodeIsSameDeal: boolean;
+  /**
+   * Words nearly every title in the category has ("eau de parfum spray"), which say nothing about
+   * whether two titles are the same product. When set, two deals known to be different products are
+   * also never merged, however alike their titles.
+   */
+  commonWords?: string[];
 }
 
 export interface UnitConfig {
@@ -134,4 +140,6 @@ export interface PromptConfig {
 export interface FilterConfig {
   /** Names of clubs and subscriptions the shared patterns don't know. */
   subscriptionWords: RegExp[];
+  /** Offers without a price that aren't a discount on anything sold (a trade-in bonus). */
+  notADeal?: RegExp[];
 }
