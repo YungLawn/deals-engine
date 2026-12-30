@@ -12,11 +12,11 @@ test("domainOf and name guessing", () => {
 
 test("unknown senders become pending; approval covers subdomains", () => {
   const db = openMemoryDb();
-  assert.deepEqual(resolveSender(db, "e.retailer.com"), { status: "pending", retailer: null });
+  assert.deepEqual(resolveSender(db, "e.retailer.com"), { status: "pending", retailer: null, category: "cigars" });
 
   approveSender(db, "retailer.com", "Retailer Co");
-  assert.deepEqual(resolveSender(db, "e.retailer.com"), { status: "approved", retailer: "Retailer Co" });
-  assert.deepEqual(resolveSender(db, "retailer.com"), { status: "approved", retailer: "Retailer Co" });
+  assert.deepEqual(resolveSender(db, "e.retailer.com"), { status: "approved", retailer: "Retailer Co", category: "cigars" });
+  assert.deepEqual(resolveSender(db, "retailer.com"), { status: "approved", retailer: "Retailer Co", category: "cigars" });
   assert.equal(resolveSender(db, "notretailer.com").status, "pending", "a different domain must not match by suffix text alone");
   assert.equal(resolveSender(db, "retailer.com.evil.example").status, "pending");
 });

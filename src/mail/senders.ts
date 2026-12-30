@@ -1,10 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
+import { DEFAULT_CATEGORY } from "../categories";
 
 export type SenderStatus = "approved" | "pending" | "blocked";
 
 export interface SenderVerdict {
   status: SenderStatus;
   retailer: string | null;
+  /** What the shop sells: a category id. */
+  category: string;
 }
 
 /** "Name <a@b.com>" or "a@b.com" -> "b.com" */
@@ -30,22 +33,23 @@ export function guessRetailerName(domain: string): string {
  * recorded as 'pending' and nothing from it is read until someone approves it.
  */
 export function resolveSender(db: DatabaseSync, fromDomain: string, now: Date = new Date()): SenderVerdict {
-  const rows = db.prepare("SELECT domain, retailer, status FROM senders WHERE status != 'pending'").all() as {
+  const rows = db.prepare("SELECT domain, retailer, status, category FROM senders WHERE status != 'pending'").all() as {
     domain: string;
     retailer: string | null;
     status: SenderStatus;
+    category: string;
   }[];
   // Only decisions (approved/blocked) count here; a pending entry never shadows them.
   const match = rows
     .filter((r) => fromDomain === r.domain || fromDomain.endsWith(`.${r.domain}`))
     .sort((a, b) => b.domain.length - a.domain.length)[0];
-  if (match) return { status: match.status, retailer: match.retailer };
+  if (match) return { status: match.status, retailer: match.retailer, category: match.category };
 
   db.prepare("INSERT OR IGNORE INTO senders (domain, status, first_seen_at) VALUES (?, 'pending', ?)").run(
     fromDomain,
     now.toISOString(),
   );
-  return { status: "pending", retailer: null };
+  return { status: "pending", retailer: null, category: DEFAULT_CATEGORY.id };
 }
 
 /** A decision on "retailer.com" makes pending entries for its subdomains redundant. */
@@ -61,13 +65,18 @@ export function removeSender(db: DatabaseSync, domain: string): void {
   db.prepare("DELETE FROM senders WHERE domain = ?").run(domain.trim().toLowerCase());
 }
 
-export function approveSender(db: DatabaseSync, domain: string, retailer: string, now: Date = new Date()): void {
+export function approveSender(db: DatabaseSync, domain: string, retailer: string, now: Date = new Date(), category: string = DEFAULT_CATEGORY.id): void {
   const d = domain.trim().toLowerCase();
   clearPendingSubdomains(db, d);
   db.prepare(
-    `INSERT INTO senders (domain, retailer, status, first_seen_at) VALUES (?, ?, 'approved', ?)
-     ON CONFLICT(domain) DO UPDATE SET status = 'approved', retailer = excluded.retailer`,
-  ).run(d, retailer.trim(), now.toISOString());
+    `INSERT INTO senders (domain, retailer, status, first_seen_at, category) VALUES (?, ?, 'approved', ?, ?)
+     ON CONFLICT(domain) DO UPDATE SET status = 'approved', retailer = excluded.retailer, category = excluded.category`,
+  ).run(d, retailer.trim(), now.toISOString(), category);
+}
+
+/** Corrects what an approved shop sells. Emails already read keep the category they were read as. */
+export function setSenderCategory(db: DatabaseSync, domain: string, category: string): void {
+  db.prepare("UPDATE senders SET category = ? WHERE domain = ? AND status = 'approved'").run(category, domain.trim().toLowerCase());
 }
 
 export function blockSender(db: DatabaseSync, domain: string, now: Date = new Date()): void {

@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS senders (
   domain        TEXT NOT NULL UNIQUE,
   retailer      TEXT,
   status        TEXT NOT NULL CHECK (status IN ('approved','pending','blocked')),
-  first_seen_at TEXT NOT NULL
+  first_seen_at TEXT NOT NULL,
+  -- What this shop sells (a category id from src/categories); decides how its emails are read.
+  category      TEXT NOT NULL DEFAULT 'cigars'
 );
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -39,7 +41,9 @@ CREATE TABLE IF NOT EXISTS messages (
   processed_at  TEXT,
   images_json   TEXT,
   content_hash  TEXT,
-  clean_version INTEGER NOT NULL DEFAULT 1
+  clean_version INTEGER NOT NULL DEFAULT 1,
+  -- The category the email was read as; empty until it is read.
+  category      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_messages_status ON messages(status);
 
@@ -82,7 +86,8 @@ CREATE TABLE IF NOT EXISTS deals (
   product_key          TEXT,
   hidden               INTEGER NOT NULL DEFAULT 0,
   ended_on             TEXT,
-  end_set_at           TEXT
+  end_set_at           TEXT,
+  category             TEXT NOT NULL DEFAULT 'cigars'
 );
 
 -- Banner images the model has already read, so a repeated banner is never paid for twice.
@@ -100,6 +105,16 @@ CREATE TABLE IF NOT EXISTS api_usage (
   output_tokens INTEGER NOT NULL DEFAULT 0,
   images        INTEGER NOT NULL DEFAULT 0,
   saved_calls   INTEGER NOT NULL DEFAULT 0
+);
+
+-- The same usage split by category, to compare what each one costs to read.
+CREATE TABLE IF NOT EXISTS category_usage (
+  day           TEXT NOT NULL,
+  category      TEXT NOT NULL,
+  calls         INTEGER NOT NULL DEFAULT 0,
+  input_tokens  INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, category)
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -189,7 +204,7 @@ const DEAL_COLUMNS = [
   "id", "retailer", "message_id", "title", "brand", "line", "vitola", "kind", "pack_label", "pack_size", "sale_price_cents",
   "original_price_cents", "unit_price_cents", "discount_pct", "promo_code", "conditions", "expires_at", "url", "search_text",
   "dedupe_key", "first_seen_at", "last_seen_at", "mail_count", "wrapper", "vitola_group", "wrapper_group", "ends_text", "attrs_source", "image_url",
-  "link_status", "link_checked_at", "link_url", "link_final_url", "link_title", "link_note", "product_key", "hidden", "ended_on", "end_set_at",
+  "link_status", "link_checked_at", "link_url", "link_final_url", "link_title", "link_note", "product_key", "hidden", "ended_on", "end_set_at", "category",
 ];
 
 const DEAL_INDEXES = `
@@ -202,6 +217,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_brand ON deals(brand COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_deals_image ON deals(image_url);
 CREATE INDEX IF NOT EXISTS idx_deals_linkstatus ON deals(link_status);
 CREATE INDEX IF NOT EXISTS idx_deals_product ON deals(product_key);
+CREATE INDEX IF NOT EXISTS idx_deals_category ON deals(category);
 `;
 
 const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
@@ -228,6 +244,12 @@ function migrate(db: DatabaseSync): void {
   if (!msgCols.includes("images_json")) db.exec("ALTER TABLE messages ADD COLUMN images_json TEXT");
   if (!msgCols.includes("content_hash")) db.exec("ALTER TABLE messages ADD COLUMN content_hash TEXT");
   if (!msgCols.includes("clean_version")) db.exec("ALTER TABLE messages ADD COLUMN clean_version INTEGER NOT NULL DEFAULT 1");
+  // Everything saved before categories existed is about cigars.
+  if (!columnsOf(db, "senders").includes("category")) db.exec("ALTER TABLE senders ADD COLUMN category TEXT NOT NULL DEFAULT 'cigars'");
+  if (!msgCols.includes("category")) {
+    db.exec("ALTER TABLE messages ADD COLUMN category TEXT");
+    db.exec("UPDATE messages SET category = 'cigars' WHERE status IN ('extracted', 'skipped', 'failed')");
+  }
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_hash ON messages(content_hash)");
 
   const dealCols = columnsOf(db, "deals");
@@ -235,6 +257,7 @@ function migrate(db: DatabaseSync): void {
     if (!dealCols.includes(col)) db.exec(`ALTER TABLE deals ADD COLUMN ${col} TEXT`);
   }
   if (!dealCols.includes("hidden")) db.exec("ALTER TABLE deals ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0");
+  if (!dealCols.includes("category")) db.exec("ALTER TABLE deals ADD COLUMN category TEXT NOT NULL DEFAULT 'cigars'");
   const userCols = columnsOf(db, "users");
   if (!userCols.includes("email_mode")) db.exec("ALTER TABLE users ADD COLUMN email_mode TEXT NOT NULL DEFAULT 'instant' CHECK (email_mode IN ('instant','daily','off'))");
   if (!userCols.includes("last_digest_on")) db.exec("ALTER TABLE users ADD COLUMN last_digest_on TEXT");

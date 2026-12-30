@@ -31,7 +31,7 @@ function forcedToolRejected(err: unknown): boolean {
   return err instanceof Anthropic.APIError && err.status === 400 && /tool_choice|forced tool/i.test(err.message);
 }
 
-export function createClaudeToolInput(opts: { apiKey?: string; model?: string; onUsage?: (u: Usage) => void } = {}): ToolInputFn {
+export function createClaudeToolInput(opts: { apiKey?: string; model?: string; onUsage?: (u: Usage, category: string) => void } = {}): ToolInputFn {
   const client = new Anthropic({ apiKey: opts.apiKey });
   const model = opts.model ?? process.env.EXTRACT_MODEL ?? DEFAULT_MODEL;
 
@@ -46,7 +46,7 @@ export function createClaudeToolInput(opts: { apiKey?: string; model?: string; o
     }
   };
 
-  return async (system, user, images, { tool }) => {
+  return async (system, user, images, { tool, category }) => {
     let res;
     if (images.length === 0) {
       res = await send(system, user, tool);
@@ -67,7 +67,7 @@ export function createClaudeToolInput(opts: { apiKey?: string; model?: string; o
       }
     }
 
-    opts.onUsage?.({ input: res.usage?.input_tokens ?? 0, output: res.usage?.output_tokens ?? 0, images: images.length });
+    opts.onUsage?.({ input: res.usage?.input_tokens ?? 0, output: res.usage?.output_tokens ?? 0, images: images.length }, category);
     if (res.stop_reason === "max_tokens") throw new PermanentExtractionError("The model's answer was cut off (too many deals in one email).");
     const block = res.content.find((b) => b.type === "tool_use" && b.name === DEAL_TOOL_NAME);
     if (!block || block.type !== "tool_use") throw new Error("The model did not return a deals list.");

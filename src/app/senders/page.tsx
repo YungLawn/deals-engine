@@ -7,18 +7,32 @@ import { recentUsage, tokensToday } from "@/ingest/usage";
 import { dailyTokenBudget } from "@/lib/config";
 import { warningRecipients } from "@/ops/health";
 import { formatStamp } from "@/lib/dates";
+import { categoryById, enabledCategories } from "@/categories";
 import {
-  approveSenderAction, blockSenderAction, checkNowAction, recheckLinksAction, rereadSkippedAction, retryMessageAction, sendTestAlertAction, setAlertToAction, unblockSenderAction,
+  approveSenderAction, blockSenderAction, checkNowAction, recheckLinksAction, rereadSkippedAction, retryMessageAction, sendTestAlertAction, setAlertToAction, setSenderCategoryAction, unblockSenderAction,
 } from "../actions";
 
-interface SenderRow { domain: string; retailer: string | null; status: string }
+interface SenderRow { domain: string; retailer: string | null; status: string; category: string }
+
+/** What a shop sells. With several categories nothing is preselected on a new sender, so none is approved as the wrong one by default. */
+function CategorySelect({ value }: { value?: string }) {
+  const categories = enabledCategories();
+  // A category no longer offered still shows on the senders that have it.
+  const options = value && !categories.some((c) => c.id === value) ? [...categories, categoryById(value)] : categories;
+  return (
+    <select name="category" aria-label="Category" required defaultValue={value ?? (options.length === 1 ? options[0].id : "")}>
+      {!value && options.length > 1 && <option value="" disabled>Choose…</option>}
+      {options.map((c) => <option key={c.id} value={c.id}>{c.labels.name}</option>)}
+    </select>
+  );
+}
 
 export default async function Senders({ searchParams }: { searchParams: Promise<{ msg?: string; warn?: string }> }) {
   await requireAdmin();
   const { msg, warn } = await searchParams;
   const db = getDb();
 
-  const senders = db.prepare("SELECT domain, retailer, status FROM senders ORDER BY domain").all() as unknown as SenderRow[];
+  const senders = db.prepare("SELECT domain, retailer, status, category FROM senders ORDER BY domain").all() as unknown as SenderRow[];
   const waiting = db
     .prepare(
       `SELECT sender_domain, COUNT(*) AS n, MAX(subject) AS subject, MAX(from_addr) AS from_addr, MIN(auth_ok) AS auth_ok
@@ -87,6 +101,7 @@ export default async function Senders({ searchParams }: { searchParams: Promise<
               <form action={approveSenderAction} className="row">
                 <label>Domain to approve<input name="domain" defaultValue={suggested} required /></label>
                 <label>Retailer name<input name="retailer" defaultValue={guessRetailerName(suggested)} required /></label>
+                <label>Category<CategorySelect /></label>
                 <button className="primary">Approve</button>
               </form>
               <form action={blockSenderAction}>
@@ -96,7 +111,7 @@ export default async function Senders({ searchParams }: { searchParams: Promise<
             </div>
           );
         })}
-        <p className="muted">Approving a domain also covers its subdomains (e.g. approving <code>shop.com</code> covers <code>e.shop.com</code>). Nothing from a sender is read until you approve it.</p>
+        <p className="muted">Approving a domain also covers its subdomains (e.g. approving <code>shop.com</code> covers <code>e.shop.com</code>). Nothing from a sender is read until you approve it. The category decides how its emails are read; changing it later applies to emails read from then on.</p>
       </section>
 
       <section>
@@ -108,6 +123,13 @@ export default async function Senders({ searchParams }: { searchParams: Promise<
               <strong>{s.domain}</strong>{" "}
               <span className="muted">{s.status === "approved" ? `approved as ${s.retailer}` : "blocked"}</span>
             </div>
+            {s.status === "approved" && enabledCategories().length > 1 && (
+              <form action={setSenderCategoryAction} className="row">
+                <input type="hidden" name="domain" value={s.domain} />
+                <CategorySelect value={s.category} />
+                <button className="secondary">Save category</button>
+              </form>
+            )}
             <form action={unblockSenderAction}>
               <input type="hidden" name="domain" value={s.domain} />
               <button className="secondary">Remove</button>

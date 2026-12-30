@@ -3,7 +3,8 @@ import Logo from "./Logo";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/auth/session";
 import { getDb } from "@/db";
-import { listBrands, listFacets, listRetailers, searchDeals, type DealRow, type DealSort } from "@/deals/store";
+import { listBrands, listFacets, listRetailers, searchDeals, type DealSort } from "@/deals/store";
+import { enabledCategories, kindIds, SHARED_KINDS } from "@/categories";
 import { loadEndStats } from "@/deals/estimate";
 import AutoSubmitSelect from "./AutoSubmitSelect";
 import { DealCard } from "./DealCard";
@@ -13,10 +14,9 @@ import { listWatches } from "@/alerts/engine";
 import { userOpenFlags } from "@/deals/flags";
 import { tokenize } from "@/lib/text";
 
-type Params = { q?: string; retailer?: string; brand?: string; kind?: string; vitola?: string; wrapper?: string; max?: string; discount?: string; sort?: string; ended?: string; soon?: string; clean?: string; flagerror?: string };
+type Params = { q?: string; retailer?: string; brand?: string; category?: string; kind?: string; vitola?: string; wrapper?: string; max?: string; discount?: string; sort?: string; ended?: string; soon?: string; clean?: string; flagerror?: string };
 
-const KINDS = ["cigar", "sampler", "accessory", "promo", "other"] as const;
-const KIND_LABEL: Record<(typeof KINDS)[number], string> = { cigar: "cigar", sampler: "sampler", accessory: "accessory", promo: "store-wide promo", other: "other" };
+const kindLabel = (kind: string) => (kind === "promo" ? "store-wide promo" : kind);
 const num = (s?: string) => (s && Number.isFinite(Number(s)) && Number(s) > 0 ? Number(s) : undefined);
 
 export default async function Deals({ searchParams }: { searchParams: Promise<Params> }) {
@@ -28,7 +28,12 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
   const maxDollars = num(p.max);
   const minDiscount = num(p.discount);
   const now = new Date();
-  const isCigar = p.kind === "cigar";
+  const categories = enabledCategories();
+  // With one category there is nothing to choose; with several, types and their filters appear once one is picked.
+  const category = categories.length === 1 ? categories[0] : categories.find((c) => c.id === p.category);
+  const kinds: readonly string[] = category ? kindIds(category) : SHARED_KINDS;
+  const kind = kinds.includes(p.kind ?? "") ? p.kind : undefined;
+  const isCigar = kind === "cigar";
   const stats = loadEndStats(db, now);
   const facets = listFacets(db, now);
   const brands = listBrands(db, now);
@@ -43,7 +48,8 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
     endsWithinDays: p.soon === "1" ? 2 : undefined,
     q: p.q,
     retailer: p.retailer || undefined,
-    kind: (KINDS as readonly string[]).includes(p.kind ?? "") ? (p.kind as DealRow["kind"]) : undefined,
+    category: categories.length > 1 ? category?.id : undefined,
+    kind,
     maxUnitCents: maxDollars ? Math.round(maxDollars * 100) : undefined,
     minDiscountPct: minDiscount ? Math.round(minDiscount) : undefined,
     includeInactive: p.ended === "1",
@@ -59,7 +65,7 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
     : new Map<number, number>();
   const retailers = listRetailers(db);
   const total = (db.prepare("SELECT COUNT(*) n FROM deals").get() as { n: number }).n;
-  const filtered = !!(p.q || p.retailer || brand || p.kind || p.max || p.discount || p.ended || p.soon || p.clean || vitola || wrapper);
+  const filtered = !!(p.q || p.retailer || brand || category && categories.length > 1 || kind || p.max || p.discount || p.ended || p.soon || p.clean || vitola || wrapper);
 
   return (
     <>
@@ -73,9 +79,15 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
           <option value="">All brands</option>
           {brands.map((b) => <option key={b.name} value={b.name}>{b.name} ({b.count})</option>)}
         </select>
-        <AutoSubmitSelect name="kind" defaultValue={p.kind ?? ""} aria-label="Type">
+        {categories.length > 1 && (
+          <AutoSubmitSelect name="category" defaultValue={category?.id ?? ""} aria-label="Category">
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.labels.name}</option>)}
+          </AutoSubmitSelect>
+        )}
+        <AutoSubmitSelect name="kind" defaultValue={kind ?? ""} aria-label="Type">
           <option value="">All types</option>
-          {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+          {kinds.map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}
         </AutoSubmitSelect>
         {isCigar && (
           <>

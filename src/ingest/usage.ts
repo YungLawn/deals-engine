@@ -6,12 +6,18 @@ import { appTimeZone, localDate } from "../lib/dates";
 const day = (now: Date) => localDate(now, appTimeZone());
 
 /** Adds one model call's token counts to today's total. */
-export function recordUsage(db: DatabaseSync, u: Usage, now: Date = new Date()): void {
+export function recordUsage(db: DatabaseSync, u: Usage, now: Date = new Date(), category?: string): void {
   db.prepare(
     `INSERT INTO api_usage (day, calls, input_tokens, output_tokens, images) VALUES (?, 1, ?, ?, ?)
      ON CONFLICT(day) DO UPDATE SET calls = calls + 1, input_tokens = input_tokens + excluded.input_tokens,
        output_tokens = output_tokens + excluded.output_tokens, images = images + excluded.images`,
   ).run(day(now), u.input, u.output, u.images);
+  if (!category) return;
+  db.prepare(
+    `INSERT INTO category_usage (day, category, calls, input_tokens, output_tokens) VALUES (?, ?, 1, ?, ?)
+     ON CONFLICT(day, category) DO UPDATE SET calls = calls + 1, input_tokens = input_tokens + excluded.input_tokens,
+       output_tokens = output_tokens + excluded.output_tokens`,
+  ).run(day(now), category, u.input, u.output);
 }
 
 /** Counts model calls that were avoided (duplicate email, banner already read). */

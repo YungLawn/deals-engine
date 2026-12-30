@@ -21,7 +21,7 @@ export async function runLivePoll(env: NodeJS.ProcessEnv = process.env): Promise
   return runPoll({
     db,
     source: createImapSource(cfg),
-    callModel: createClaudeToolInput({ onUsage: (u) => recordUsage(db, u) }),
+    callModel: createClaudeToolInput({ onUsage: (u, category) => recordUsage(db, u, new Date(), category) }),
     send: createSmtpSender(env),
     lookup: referenceLookup(env),
     maxLookups: Number(env.REFERENCE_MAX_PER_POLL) >= 0 && env.REFERENCE_MAX_PER_POLL ? Number(env.REFERENCE_MAX_PER_POLL) : undefined,

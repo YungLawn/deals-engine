@@ -4,6 +4,7 @@ import { extractDeals, hasOffer } from "../extract";
 import { classifyFailure, accountProblem, MAX_ATTEMPTS_BY_KIND } from "../extract/errors";
 import { recordSaved, tokensToday } from "./usage";
 import { isPersonalizedImage } from "../mail/clean";
+import { categoryById } from "../categories";
 import { upsertDeals } from "../deals/store";
 import { guessRetailerName, resolveSender } from "../mail/senders";
 import { tx } from "../db";
@@ -80,7 +81,7 @@ export async function processNewMessages(
   };
   const s: ProcessSummary = { extracted: 0, skipped: 0, quarantined: 0, waitingForApproval: 0, saved: 0, deferred: 0, modelCalls: 0, failed: 0, retrying: 0, newDealIds: [] };
   const rows = db.prepare("SELECT id, sender_domain, subject, received_at, auth_ok, attempts, text_body, links_json, images_json, content_hash FROM messages WHERE status = 'new' ORDER BY id").all() as unknown as MessageRow[];
-  const done = db.prepare("UPDATE messages SET status = ?, detail = ?, processed_at = ?, text_body = ?, links_json = ? WHERE id = ?");
+  const done = db.prepare("UPDATE messages SET status = ?, detail = ?, processed_at = ?, text_body = ?, links_json = ?, category = ? WHERE id = ?");
   const twinOf = db.prepare("SELECT id FROM messages WHERE content_hash = ? AND id != ? AND status = 'extracted' ORDER BY id LIMIT 1");
   const touchFromMessage = db.prepare("UPDATE deals SET last_seen_at = MAX(last_seen_at, ?), mail_count = mail_count + 1 WHERE message_id = ?");
   const touchFromImage = db.prepare("UPDATE deals SET last_seen_at = MAX(last_seen_at, ?), mail_count = mail_count + 1 WHERE image_url = ?");
@@ -99,17 +100,19 @@ export async function processNewMessages(
       continue;
     }
     if (verdict.status === "blocked" || !m.auth_ok) {
-      done.run("quarantined", verdict.status === "blocked" ? "sender is blocked" : "sender authentication failed", now.toISOString(), null, null, m.id);
+      done.run("quarantined", verdict.status === "blocked" ? "sender is blocked" : "sender authentication failed", now.toISOString(), null, null, null, m.id);
       s.quarantined++;
       continue;
     }
+
+    const category = categoryById(verdict.category);
 
     // The very same email again (a resend): its deals are still current, and nothing needs reading.
     const twin = m.content_hash ? (twinOf.get(m.content_hash, m.id) as { id: number } | undefined) : undefined;
     if (twin) {
       tx(db, () => {
         touchFromMessage.run(sentAt(m, now).toISOString(), twin.id);
-        done.run("skipped", `same email as #${twin.id}; not read again`, now.toISOString(), m.text_body, m.links_json, m.id);
+        done.run("skipped", `same email as #${twin.id}; not read again`, now.toISOString(), m.text_body, m.links_json, category.id, m.id);
       });
       s.skipped++;
       s.saved++;
@@ -124,7 +127,7 @@ export async function processNewMessages(
     if (allImages.length > 0 && fresh.length === 0 && !hasOffer(text)) {
       tx(db, () => {
         for (const url of known) (touchFromImage.run(sentAt(m, now).toISOString(), url), rememberImage.run(url, now.toISOString(), now.toISOString(), memoryCutoff));
-        done.run("skipped", "banner images already read in an earlier email", now.toISOString(), m.text_body, m.links_json, m.id);
+        done.run("skipped", "banner images already read in an earlier email", now.toISOString(), m.text_body, m.links_json, category.id, m.id);
       });
       s.skipped++;
       s.saved++;
@@ -149,15 +152,16 @@ export async function processNewMessages(
         text,
         links: m.links_json ? (JSON.parse(m.links_json) as string[]) : [],
         images: fresh,
+        category,
       });
       tx(db, () => {
         for (const url of known) touchFromImage.run(sentAt(m, now).toISOString(), url);
         if (!result.skipped) for (const i of fresh) rememberImage.run(i.url, now.toISOString(), now.toISOString(), memoryCutoff);
-        const up = upsertDeals(db, m.id, retailer, result.deals, sentAt(m, now));
+        const up = upsertDeals(db, m.id, retailer, result.deals, sentAt(m, now), category);
         s.newDealIds.push(...up.newIds);
         const detail = result.skipped ?? (result.deals.length === 0 ? "no deals found" : [`${result.deals.length} deals`, ...result.problems].join("; "));
         const status = result.deals.length > 0 ? "extracted" : "skipped";
-        done.run(status, detail.slice(0, 500), now.toISOString(), m.text_body, m.links_json, m.id);
+        done.run(status, detail.slice(0, 500), now.toISOString(), m.text_body, m.links_json, category.id, m.id);
         status === "extracted" ? s.extracted++ : s.skipped++;
       });
       transientStreak = 0;
@@ -171,7 +175,7 @@ export async function processNewMessages(
       const attempts = m.attempts + 1;
       const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
       if (attempts >= MAX_ATTEMPTS_BY_KIND[kind]) {
-        db.prepare("UPDATE messages SET status = 'failed', detail = ?, attempts = ?, processed_at = ? WHERE id = ?").run(msg, attempts, now.toISOString(), m.id);
+        db.prepare("UPDATE messages SET status = 'failed', detail = ?, attempts = ?, processed_at = ?, category = ? WHERE id = ?").run(msg, attempts, now.toISOString(), category.id, m.id);
         s.failed++;
       } else {
         db.prepare("UPDATE messages SET detail = ?, attempts = ? WHERE id = ?").run(msg, attempts, m.id);

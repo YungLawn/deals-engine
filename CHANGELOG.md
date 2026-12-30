@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.15.0 — A category for every shop (2026-12-30)
+- **Each approved sender has a category**, chosen when it is approved and changeable later on the Senders page. It decides which prompt, tool schema and checks its emails are read with, so one inbox can hold several kinds of shop without mixing them up. With more than one category nothing is preselected, because approving a shop as the wrong one would quietly waste model calls.
+- **Emails and deals remember the category they were read as**, and the deal list can be filtered by it. Everything already saved is marked as cigars.
+- **Token use is counted per category** next to the daily total, so the cost of reading each one can be compared. The daily budget still covers all of them together.
+- `CATEGORIES` in `.env.local` limits which categories are offered, for a deployment that covers only some.
+- With a single category the pages look the same as before.
+- 195 tests.
+
 ## 1.14.0 — Category settings, cigars first (2026-12-30)
 - **What makes the app about cigars now lives in one settings file**, `src/categories/cigars.ts`: the kinds of product, the attributes to read (vitola, wrapper) and their canonical names, the wording and examples in the extraction prompt, what "each" means, the club names to skip, and the plausible price range. The shared code reads those settings and never asks which category it is handling, so a new category can be added by writing a settings file.
 - **Nothing changes for cigars.** Snapshot tests hold the prompt and the tool schema built from settings to the original text, character for character, because even small wording changes can alter what a model extracts.

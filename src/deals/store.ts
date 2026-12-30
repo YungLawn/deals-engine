@@ -4,6 +4,8 @@ import { coreTokens, stem, tokenize } from "../lib/text";
 import type { ExtractedDeal } from "../extract/schema";
 import { addDays, localDate } from "../lib/dates";
 import { vitolaGroup, wrapperGroup } from "./attributes";
+import { DEFAULT_CATEGORY } from "../categories";
+import type { CategoryConfig } from "../categories/types";
 import { productKeyFor } from "./product";
 
 export interface DealRow {
@@ -19,7 +21,10 @@ export interface DealRow {
   ends_text: string | null;
   /** "reference" when wrapper/vitola came from the cigar reference table instead of the email. */
   attrs_source: string | null;
-  kind: "cigar" | "sampler" | "accessory" | "promo" | "other";
+  /** Category id; decides what the kinds, attributes and unit mean. */
+  category: string;
+  /** A kind from the category's settings, or "promo" or "other". */
+  kind: string;
   pack_label: string | null;
   pack_size: number | null;
   /** Null for deals that state only a discount. */
@@ -112,7 +117,7 @@ export interface UpsertResult {
 }
 
 /** `now` is when the email was sent: deals are dated by the email, not by when the app got round to reading it. */
-export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: string, deals: ExtractedDeal[], now: Date): UpsertResult {
+export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: string, deals: ExtractedDeal[], now: Date, category: CategoryConfig = DEFAULT_CATEGORY): UpsertResult {
   const ts = now.toISOString();
   const find = db.prepare("SELECT id FROM deals WHERE dedupe_key = ?");
   const candidates = db.prepare(
@@ -140,8 +145,8 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
   const insert = db.prepare(
     `INSERT INTO deals (retailer, message_id, title, brand, line, vitola, kind, pack_label, pack_size,
        sale_price_cents, original_price_cents, unit_price_cents, discount_pct, promo_code, conditions,
-       expires_at, url, search_text, dedupe_key, first_seen_at, last_seen_at, wrapper, vitola_group, wrapper_group, ends_text, image_url, product_key)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       expires_at, url, search_text, dedupe_key, first_seen_at, last_seen_at, wrapper, vitola_group, wrapper_group, ends_text, image_url, product_key, category)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const rekey = db.prepare("SELECT kind, brand, line, vitola, vitola_group FROM deals WHERE id = ?");
   const setKey = db.prepare("UPDATE deals SET product_key = ? WHERE id = ?");
@@ -182,6 +187,7 @@ export function upsertDeals(db: DatabaseSync, messageRowId: number, retailer: st
       d.expiresAt ?? null, d.url ?? null, searchTextFor(retailer, { ...d, vitolaGroup: vg, wrapperGroup: wg }), key, ts, ts,
       d.wrapper ?? null, vg, wg, d.endsText ?? null, d.imageUrl ?? null,
       productKeyFor({ kind: d.kind, brand: d.brand ?? null, line: d.line ?? null, vitola: d.vitola ?? null, vitola_group: vg }),
+      category.id,
     );
     out.newIds.push(Number(r.lastInsertRowid));
   }
@@ -217,7 +223,9 @@ export type DealSort = "newest" | "unit" | "discount" | "ending";
 export interface DealFilters {
   q?: string;
   retailer?: string;
-  kind?: DealRow["kind"];
+  /** Category id. */
+  category?: string;
+  kind?: string;
   /** Dollars-per-cigar ceiling, in cents. */
   maxUnitCents?: number;
   minDiscountPct?: number;
@@ -262,6 +270,7 @@ export function searchDeals(db: DatabaseSync, f: DealFilters = {}): DealRow[] {
     args.push(`% ${tok} %`);
   }
   if (f.retailer) (where.push("retailer = ?"), args.push(f.retailer));
+  if (f.category) (where.push("category = ?"), args.push(f.category));
   if (f.kind) (where.push("kind = ?"), args.push(f.kind));
   if (f.brand) (where.push("brand = ? COLLATE NOCASE"), args.push(f.brand));
   if (f.vitola) (where.push("vitola_group = ?"), args.push(f.vitola));

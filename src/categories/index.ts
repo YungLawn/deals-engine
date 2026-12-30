@@ -9,6 +9,19 @@ export const CATEGORIES: readonly CategoryConfig[] = [cigars];
 /** The category of anything saved before categories existed. */
 export const DEFAULT_CATEGORY = cigars;
 
+/** The settings for a stored category id. An id that is no longer listed reads as the default, so old deals still show. */
+export const categoryById = (id: string | null | undefined): CategoryConfig => CATEGORIES.find((c) => c.id === id) ?? DEFAULT_CATEGORY;
+
+/**
+ * The categories offered when approving a sender and browsing deals: those named in CATEGORIES
+ * ("fragrance,golf"), or all of them. Lets one deployment cover a single category.
+ */
+export function enabledCategories(env: Record<string, string | undefined> = process.env): CategoryConfig[] {
+  const wanted = (env.CATEGORIES ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const chosen = CATEGORIES.filter((c) => wanted.includes(c.id));
+  return chosen.length ? chosen : [...CATEGORIES];
+}
+
 /** Kinds every category has: a store-wide discount, and anything that fits nowhere else. */
 export const SHARED_KINDS = ["promo", "other"] as const;
 

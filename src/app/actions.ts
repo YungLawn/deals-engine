@@ -12,7 +12,8 @@ import { flagDeal, resolveFlagsForDeal, type Resolution } from "@/deals/flags";
 import { setDealEnd } from "@/deals/store";
 import { clearSession, getCurrentUser, requireAdmin, requireUser, setSessionCookie } from "@/auth/session";
 import { addWatch, deleteWatch, markAllRead, setWatchActive } from "@/alerts/engine";
-import { approveSender, blockSender, removeSender } from "@/mail/senders";
+import { enabledCategories } from "@/categories";
+import { approveSender, blockSender, removeSender, setSenderCategory } from "@/mail/senders";
 import { rereadSkipped, retryMessage } from "@/ingest/process";
 import { describePoll, runLivePoll } from "@/ingest/live";
 import { createSmtpSender } from "@/alerts/email";
@@ -82,7 +83,15 @@ export async function approveSenderAction(form: FormData) {
   await requireAdmin();
   const domain = text(form, "domain").toLowerCase();
   const retailer = text(form, "retailer");
-  if (domain.includes(".") && retailer) approveSender(getDb(), domain, retailer.slice(0, 60), new Date());
+  const category = enabledCategories().find((c) => c.id === text(form, "category"));
+  if (domain.includes(".") && retailer && category) approveSender(getDb(), domain, retailer.slice(0, 60), new Date(), category.id);
+  revalidatePath("/senders");
+}
+
+export async function setSenderCategoryAction(form: FormData) {
+  await requireAdmin();
+  const category = enabledCategories().find((c) => c.id === text(form, "category"));
+  if (category) setSenderCategory(getDb(), text(form, "domain"), category.id);
   revalidatePath("/senders");
 }
 

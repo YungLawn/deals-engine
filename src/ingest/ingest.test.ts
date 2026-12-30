@@ -273,3 +273,32 @@ test("cost guard: at most N model calls per poll; the rest wait for the next pol
   assert.equal(calls.n, 3);
   assert.equal(r2.process.deferred, 0);
 });
+
+test("an approved sender's category follows its emails, deals and token use", async () => {
+  const { enabledCategories } = await import("../categories");
+  const { setSenderCategory, resolveSender } = await import("../mail/senders");
+  const { recordUsage, tokensToday } = await import("./usage");
+  const db = openMemoryDb();
+  approveSender(db, "shop.example", "Shop", NOW, "cigars");
+  let asked = "";
+  await runPoll({
+    db, source: source([mail()]), now: NOW,
+    callModel: async (_s, _u, _i, request) => {
+      asked = request.category;
+      return { deals: [{ title: "Oliva Serie V Box of 24", kind: "cigar", sale_price: 139.56 }] };
+    },
+  });
+  assert.equal(asked, "cigars", "the model call knows the category");
+  assert.equal((db.prepare("SELECT category FROM messages").get() as { category: string }).category, "cigars");
+  assert.equal((db.prepare("SELECT category FROM deals").get() as { category: string }).category, "cigars");
+
+  setSenderCategory(db, "shop.example", "elsewhere");
+  assert.equal(resolveSender(db, "mail.shop.example", NOW).category, "elsewhere", "subdomains share it");
+  recordUsage(db, { input: 100, output: 10, images: 0 }, NOW, "a");
+  recordUsage(db, { input: 200, output: 20, images: 0 }, NOW, "b");
+  assert.equal(tokensToday(db, NOW), 330, "the daily budget counts every category");
+  assert.deepEqual((db.prepare("SELECT category, input_tokens + output_tokens AS t FROM category_usage ORDER BY category").all() as { category: string; t: number }[]).map((r) => [r.category, r.t]), [["a", 110], ["b", 220]]);
+
+  assert.deepEqual(enabledCategories({ CATEGORIES: "nonsense" }), enabledCategories({}), "a setting that names nothing known offers everything");
+  assert.deepEqual(enabledCategories({ CATEGORIES: " Cigars " }).map((c) => c.id), ["cigars"]);
+});
