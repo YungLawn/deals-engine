@@ -74,9 +74,9 @@ export async function processNewMessages(
   dailyTokenBudget: number | null = null,
 ): Promise<ProcessSummary> {
   let calls = 0;
-  const counted: ToolInputFn = (system, user, images) => {
+  const counted: ToolInputFn = (system, user, images, request) => {
     calls++;
-    return callModel(system, user, images);
+    return callModel(system, user, images, request);
   };
   const s: ProcessSummary = { extracted: 0, skipped: 0, quarantined: 0, waitingForApproval: 0, saved: 0, deferred: 0, modelCalls: 0, failed: 0, retrying: 0, newDealIds: [] };
   const rows = db.prepare("SELECT id, sender_domain, subject, received_at, auth_ok, attempts, text_body, links_json, images_json, content_hash FROM messages WHERE status = 'new' ORDER BY id").all() as unknown as MessageRow[];

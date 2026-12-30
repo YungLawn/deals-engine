@@ -4,7 +4,7 @@ import path from "node:path";
 import { upgradeDeals } from "../deals/maintenance";
 import { backfillProductKeys } from "../deals/product";
 import { usernameFromEmail } from "../auth/username";
-import { isSignupOffer, isSubscription, perCigarPriceReliable } from "../extract/subscription";
+import { isSignupOffer, isSubscription, perUnitPriceReliable } from "../extract/subscription";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS state (
@@ -289,7 +289,7 @@ function clearUnreliablePackSizes(db: DatabaseSync): void {
   }[];
   const clear = db.prepare("UPDATE deals SET pack_size = NULL, unit_price_cents = NULL WHERE id = ?");
   for (const r of rows) {
-    if (!perCigarPriceReliable({ title: r.title, kind: r.kind, packLabel: r.pack_label, packSize: r.pack_size, conditions: r.conditions, brand: r.brand })) clear.run(r.id);
+    if (!perUnitPriceReliable({ title: r.title, kind: r.kind, packLabel: r.pack_label, packSize: r.pack_size, conditions: r.conditions, brand: r.brand })) clear.run(r.id);
   }
   setState(db, "unit_rule", "1");
 }

@@ -1,17 +1,20 @@
+import { DEFAULT_CATEGORY, unitFor } from "../categories";
+import type { CategoryConfig } from "../categories/types";
+
 /**
  * Subscriptions are not deals: a cigar club that ships "4 cigars per month", a monthly box you sign up
  * for, a membership or auto-ship plan. They are left out when an email is read, and removed once from
  * deals saved before this rule existed. A one-off product sold this month ("Sammy's Sampler of the
  * Month: December Selection") is still a deal, and so is a product that merely has "Club" in its name
- * ("Davidoff Club Cigarillos").
+ * ("Davidoff Club Cigarillos"). Each category adds the clubs it knows ("cigar club").
  */
-const CLUB = /\b(?:cigars?|samplers?|tasting|monthly|month)\s+club\b/i;
+const CLUB = /\b(?:tasting|monthly|month)\s+club\b/i;
 const RECURRING = /\b(?:per|a|each|every)\s+month\b|\/\s?mo(?:nth)?\b|\bmonthly\s+(?:subscriptions?|plans?|memberships?|shipments?|deliver(?:y|ies)|box(?:es)?)\b/i;
 const PLAN = /\bsubscri(?:be|ption)s?\b|\bmemberships?\b|\bauto-?ship|\bauto-?renew/i;
 
-export function isSubscription(title: string, conditions?: string | null): boolean {
+export function isSubscription(title: string, conditions?: string | null, category: CategoryConfig = DEFAULT_CATEGORY): boolean {
   const text = `${title} ${conditions ?? ""}`;
-  return CLUB.test(text) || RECURRING.test(text) || PLAN.test(text);
+  return category.filters.subscriptionWords.some((re) => re.test(text)) || CLUB.test(text) || RECURRING.test(text) || PLAN.test(text);
 }
 
 /**
@@ -48,23 +51,23 @@ export function hasPersonalCode(text: string): boolean {
 export const FROM_PRICE = /\b(?:starting\s+(?:at|under|from)|as\s+low\s+as|prices?\s+start(?:ing)?|from\s+\$)/i;
 
 /**
- * Whether a pack size can be trusted to turn the price into a price per cigar. Not for coupons,
- * shipping offers and accessories; not when the "pack" is a box, bundle, mazo or assortment of unknown
- * size (counted as 1); and not for an unbranded "starting at" price, which is the cheapest item of a
- * wider sale rather than one product.
+ * Whether a pack size can be trusted to turn the price into a price per unit (per cigar, per ball). Not
+ * for coupons, shipping offers and kinds without a unit; not when the "pack" is a box, bundle, mazo or
+ * assortment of unknown size (counted as 1); and not for an unbranded "starting at" price, which is the
+ * cheapest item of a wider sale rather than one product.
  */
-export function perCigarPriceReliable(d: { title: string; kind: string; packLabel?: string | null; packSize?: number | null; conditions?: string | null; brand?: string | null }): boolean {
-  if (d.kind === "promo" || d.kind === "accessory") return false;
-  if (/\bshipping\b/i.test(d.title) && d.kind !== "cigar" && d.kind !== "sampler") return false;
+export function perUnitPriceReliable(
+  d: { title: string; kind: string; packLabel?: string | null; packSize?: number | null; conditions?: string | null; brand?: string | null },
+  category: CategoryConfig = DEFAULT_CATEGORY,
+): boolean {
+  const unit = unitFor(category, d.kind);
+  if (!unit) return false;
+  if (/\bshipping\b/i.test(d.title) && !category.kinds.some((k) => k.id === d.kind)) return false;
   const text = `${d.title} ${d.conditions ?? ""} ${d.packLabel ?? ""}`;
-  const perStick = !!d.packLabel && /\b(each|single|stick|cigar|per)\b/i.test(d.packLabel);
-  if (d.packSize === 1 && d.packLabel && !perStick) return false;
+  const single = !!d.packLabel && unit.singleWords.test(d.packLabel);
+  if (d.packSize === 1 && d.packLabel && !single) return false;
   // "Starting at $2.79 per stick" is still a price per stick (the cheapest one); "starting at $14.99 on
   // select packs, bundles and boxes" is not, even when it was labelled "each".
-  if (!d.brand && FROM_PRICE.test(text)) {
-    const saysPerStick = /\bper\s+(stick|cigar)\b|\/\s?stick\b/i.test(text);
-    const mixedSale = /\b(packs|bundles|boxes|samplers|assortments)\b/i.test(text);
-    if (!saysPerStick && (!perStick || mixedSale)) return false;
-  }
+  if (!d.brand && FROM_PRICE.test(text) && !unit.perUnitWords.test(text) && (!single || unit.mixedSaleWords.test(text))) return false;
   return true;
 }

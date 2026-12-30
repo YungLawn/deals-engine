@@ -1,6 +1,9 @@
-import { isSignupOffer, isSubscription, perCigarPriceReliable } from "./subscription";
-export type DealKind = "cigar" | "sampler" | "accessory" | "promo" | "other";
-const KINDS: DealKind[] = ["cigar", "sampler", "accessory", "promo", "other"];
+import { DEFAULT_CATEGORY, kindIds } from "../categories";
+import type { CategoryConfig } from "../categories/types";
+import { isSignupOffer, isSubscription, perUnitPriceReliable } from "./subscription";
+
+/** One of the category's kinds, or "promo" or "other". */
+export type DealKind = string;
 
 export interface ExtractedDeal {
   title: string;
@@ -32,44 +35,47 @@ export interface ExtractedDeal {
 export const DEAL_TOOL_NAME = "record_deals";
 
 /** What we ask the model to return. Everything it sends back is re-validated below. */
-export const DEAL_TOOL = {
-  name: DEAL_TOOL_NAME,
-  description:
-    "Record every offer in the email that states a price or a discount for a product, a product group or the whole store. Call this exactly once. Use an empty list if there are none.",
-  input_schema: {
-    type: "object" as const,
-    properties: {
-      deals: {
-        type: "array",
-        maxItems: 60,
-        items: {
-          type: "object",
-          properties: {
-            title: { type: "string", description: "The product as advertised, e.g. 'Oliva Serie V Double Robusto Box of 24'." },
-            brand: { type: "string", description: "Brand, e.g. 'Oliva'. Omit if unclear." },
-            line: { type: "string", description: "Product line, e.g. 'Serie V'. Omit if unclear." },
-            vitola: { type: "string", description: "Size name or dimensions, e.g. 'Double Robusto' or '5x54'. Omit if unclear." },
-            wrapper: { type: "string", description: "Wrapper type only if printed, e.g. 'Maduro', 'Connecticut', 'Habano'. Never guess from the brand. Omit if not stated." },
-            kind: { type: "string", enum: KINDS, description: "promo = a store-wide or category-wide discount or coupon (e.g. '25% off orders of $99+')." },
-            pack_label: { type: "string", description: "Quantity as advertised: 'box of 24', '5-pack', 'bundle of 20', 'each'." },
-            pack_size: { type: "integer", description: "Number of cigars the sale_price covers." },
-            sale_price: { type: "number", description: "USD price charged for the whole quantity in pack_label, exactly as stated. Omit when the email states only a discount. A minimum order amount is not a price." },
-            original_price: { type: "number", description: "Crossed-out / 'was' / MSRP price for the same quantity. Only if shown." },
-            discount_percent: { type: "integer", description: "Percent off, only if the email states it for this offer." },
-            promo_code: { type: "string", description: "Coupon code needed to get this price, if any." },
-            conditions: { type: "string", description: "Short conditions, e.g. 'free shipping over $99', 'new customers only'." },
-            expires_on: { type: "string", description: "YYYY-MM-DD, only if the email states when the deal ends." },
-            ends_text: { type: "string", description: "The email's own words about when the deal ends, copied closely, e.g. 'closes tomorrow morning' or 'ends Sunday at midnight'. Omit if none." },
-            link_index: { type: "integer", description: "N from the [LN] marker next to this product or its button." },
-            image_index: { type: "integer", description: "N from the [IMGN] label of the image this offer was read from. Omit when it came from the text." },
+export function dealTool(c: CategoryConfig) {
+  const ex = c.prompt.examples;
+  const attributes = Object.fromEntries(c.attributes.map((a) => [a.key, { type: "string", description: a.modelHint }]));
+  return {
+    name: DEAL_TOOL_NAME,
+    description:
+      "Record every offer in the email that states a price or a discount for a product, a product group or the whole store. Call this exactly once. Use an empty list if there are none.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        deals: {
+          type: "array",
+          maxItems: 60,
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string", description: `The product as advertised, e.g. '${ex.title}'.` },
+              brand: { type: "string", description: `Brand, e.g. '${ex.brand}'. Omit if unclear.` },
+              line: { type: "string", description: `Product line, e.g. '${ex.line}'. Omit if unclear.` },
+              ...attributes,
+              kind: { type: "string", enum: kindIds(c), description: "promo = a store-wide or category-wide discount or coupon (e.g. '25% off orders of $99+')." },
+              pack_label: { type: "string", description: `Quantity as advertised: ${ex.packLabel}.` },
+              pack_size: { type: "integer", description: c.prompt.packSizeHint },
+              sale_price: { type: "number", description: "USD price charged for the whole quantity in pack_label, exactly as stated. Omit when the email states only a discount. A minimum order amount is not a price." },
+              original_price: { type: "number", description: "Crossed-out / 'was' / MSRP price for the same quantity. Only if shown." },
+              discount_percent: { type: "integer", description: "Percent off, only if the email states it for this offer." },
+              promo_code: { type: "string", description: "Coupon code needed to get this price, if any." },
+              conditions: { type: "string", description: "Short conditions, e.g. 'free shipping over $99', 'new customers only'." },
+              expires_on: { type: "string", description: "YYYY-MM-DD, only if the email states when the deal ends." },
+              ends_text: { type: "string", description: "The email's own words about when the deal ends, copied closely, e.g. 'closes tomorrow morning' or 'ends Sunday at midnight'. Omit if none." },
+              link_index: { type: "integer", description: "N from the [LN] marker next to this product or its button." },
+              image_index: { type: "integer", description: "N from the [IMGN] label of the image this offer was read from. Omit when it came from the text." },
+            },
+            required: ["title", "kind"],
           },
-          required: ["title", "kind"],
         },
       },
+      required: ["deals"],
     },
-    required: ["deals"],
-  },
-};
+  };
+}
 
 const MAX_DEALS = 60;
 const DAY = 86_400_000;
@@ -90,6 +96,8 @@ export interface ValidationContext {
   emailDate: Date;
   /** Number of images in the email; image_index 1..imageCount is valid. */
   imageCount?: number;
+  /** The sender's category. Defaults to cigars, the only category before there were several. */
+  category?: CategoryConfig;
 }
 
 /**
@@ -101,6 +109,9 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
   const list = (raw as { deals?: unknown } | null)?.deals;
   if (!Array.isArray(list)) throw new Error("The model's answer did not contain a deals list.");
 
+  const category = ctx.category ?? DEFAULT_CATEGORY;
+  const { maxPriceUsd, maxPackSize } = category.limits;
+  const kinds = kindIds(category);
   const deals: ExtractedDeal[] = [];
   const problems: string[] = [];
   if (list.length > MAX_DEALS) problems.push(`Ignored ${list.length - MAX_DEALS} deals beyond the first ${MAX_DEALS}.`);
@@ -108,7 +119,7 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
   for (const [i, item] of list.slice(0, MAX_DEALS).entries()) {
     const o = (item ?? {}) as Record<string, unknown>;
     const title = clean(o.title, 200);
-    const salePriceCents = money(o.sale_price, 0.5, 5000);
+    const salePriceCents = money(o.sale_price, 0.5, maxPriceUsd);
     const statedPct = int(o.discount_percent, 1, 95);
     // A deal needs a price or a discount. A price that was given but is implausible is dropped,
     // not quietly turned into a discount-only deal.
@@ -119,13 +130,13 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
     }
 
     // "Everything under $35" is a price ceiling for a whole event, not a product's price.
-    if (salePriceCents !== undefined && !clean(o.brand, 60) && int(o.pack_size, 1, 500) === undefined && /\b(under|below|less than|up to)\s+\$\s?\d/i.test(title)) {
+    if (salePriceCents !== undefined && !clean(o.brand, 60) && int(o.pack_size, 1, maxPackSize) === undefined && /\b(under|below|less than|up to)\s+\$\s?\d/i.test(title)) {
       problems.push(`Dropped deal #${i + 1}: looks like a price ceiling, not a product ("${title.slice(0, 60)}").`);
       continue;
     }
 
-    // Cigar clubs, monthly boxes and other subscriptions are plans, not deals.
-    if (isSubscription(title, clean(o.conditions, 200))) {
+    // Clubs, monthly boxes and other subscriptions are plans, not deals.
+    if (isSubscription(title, clean(o.conditions, 200), category)) {
       problems.push(`Dropped deal #${i + 1}: a subscription or club, not a deal ("${title.slice(0, 60)}").`);
       continue;
     }
@@ -136,11 +147,11 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
       continue;
     }
 
-    const kindGiven = KINDS.includes(o.kind as DealKind) ? (o.kind as DealKind) : "other";
-    // A pack size that can't give a real price per cigar (a box of unknown size, a "starting at" price)
+    const kindGiven = typeof o.kind === "string" && kinds.includes(o.kind) ? o.kind : "other";
+    // A pack size that can't give a real price per unit (a box of unknown size, a "starting at" price)
     // is dropped, so no misleading "each" price is shown or used for sorting and Compare.
-    const packSizeGiven = int(o.pack_size, 1, 500);
-    const packSize = perCigarPriceReliable({ title, kind: kindGiven, packLabel: clean(o.pack_label, 40), packSize: packSizeGiven, conditions: clean(o.conditions, 200), brand: clean(o.brand, 60) }) ? packSizeGiven : undefined;
+    const packSizeGiven = int(o.pack_size, 1, maxPackSize);
+    const packSize = perUnitPriceReliable({ title, kind: kindGiven, packLabel: clean(o.pack_label, 40), packSize: packSizeGiven, conditions: clean(o.conditions, 200), brand: clean(o.brand, 60) }, category) ? packSizeGiven : undefined;
     const original = money(o.original_price, 0.5, 100_000);
     const originalPriceCents =
       salePriceCents !== undefined && original !== undefined && original > salePriceCents && original <= salePriceCents * 20 ? original : undefined;

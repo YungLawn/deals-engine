@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { hasPersonalCode, isSignupOffer, isSubscription, perCigarPriceReliable } from "./subscription";
+import { hasPersonalCode, isSignupOffer, isSubscription, perUnitPriceReliable } from "./subscription";
 import assert from "node:assert/strict";
 import { extractDeals } from "./index";
 import { validateDeals } from "./schema";
@@ -265,7 +265,7 @@ test("sign-up and standing offers are not deals", () => {
 });
 
 test("a price per cigar only when the pack size really says how many cigars the price buys", () => {
-  const ok = (o: Parameters<typeof perCigarPriceReliable>[0]) => perCigarPriceReliable(o);
+  const ok = (o: Parameters<typeof perUnitPriceReliable>[0]) => perUnitPriceReliable(o);
   assert.equal(ok({ title: "Oliva Serie V Robusto", kind: "cigar", packLabel: "box of 24", packSize: 24, brand: "Oliva" }), true);
   assert.equal(ok({ title: "Jas Sum Kral", kind: "cigar", packLabel: "each", packSize: 1, conditions: "starting at" }), true, "starting at $2.95 each is still per stick");
   assert.equal(ok({ title: "Grande-y-Gordo Mazos", kind: "cigar", packLabel: "mazo", packSize: 1 }), false, "a mazo of unknown size");

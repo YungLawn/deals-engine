@@ -1,6 +1,8 @@
 import type { ImageRef, ToolInputFn } from "./claude";
-import { buildUserMessage, SYSTEM_PROMPT } from "./prompt";
-import { validateDeals, type ExtractedDeal } from "./schema";
+import { DEFAULT_CATEGORY } from "../categories";
+import type { CategoryConfig } from "../categories/types";
+import { buildUserMessage, systemPrompt } from "./prompt";
+import { dealTool, validateDeals, type ExtractedDeal } from "./schema";
 import { inferLink } from "./links";
 
 export interface ExtractInput {
@@ -11,6 +13,8 @@ export interface ExtractInput {
   links: string[];
   /** Images to show the model, each with its [IMGn] number. Leave out images already read from an earlier email. */
   images?: ImageRef[];
+  /** The sender's category: which prompt, tool schema and checks to use. */
+  category?: CategoryConfig;
 }
 
 export interface ExtractResult {
@@ -26,13 +30,14 @@ const TRANSACTIONAL_SUBJECT = /\b(password|verify|verification|receipt|order (co
 
 export async function extractDeals(callModel: ToolInputFn, input: ExtractInput): Promise<ExtractResult> {
   const images = input.images ?? [];
+  const category = input.category ?? DEFAULT_CATEGORY;
   // No dollar amounts, no percentages and no images to read means no deals; don't pay for a model call.
   if (images.length === 0 && !hasOffer(input.text)) return { deals: [], problems: [], skipped: "no prices in the email" };
   if (TRANSACTIONAL_SUBJECT.test(input.subject) && !hasOffer(input.text)) return { deals: [], problems: [], skipped: "not a promotion" };
 
-  const raw = await callModel(SYSTEM_PROMPT, buildUserMessage(input), images);
+  const raw = await callModel(systemPrompt(category), buildUserMessage(input), images, { tool: dealTool(category), category: category.id });
   const maxImage = Math.max(0, ...images.map((i) => i.n));
-  const { deals, problems } = validateDeals(raw, { links: input.links, emailDate: input.date, imageCount: maxImage });
+  const { deals, problems } = validateDeals(raw, { links: input.links, emailDate: input.date, imageCount: maxImage, category });
   for (const d of deals) {
     if (d.imageIndex !== undefined) d.imageUrl = images.find((i) => i.n === d.imageIndex)?.url;
     // The model often forgets to name a link even when the email has one right there.

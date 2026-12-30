@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { PermanentExtractionError } from "./errors";
-import { DEAL_TOOL, DEAL_TOOL_NAME } from "./schema";
+import { DEAL_TOOL_NAME, type dealTool } from "./schema";
 
 /** An image to show the model, with its number in the email's [IMGn] markers. */
 export interface ImageRef {
@@ -14,8 +14,14 @@ export interface Usage {
   images: number;
 }
 
+/** The record_deals tool as the email's category defines it. */
+export interface ToolRequest {
+  tool: ReturnType<typeof dealTool>;
+  category: string;
+}
+
 /** Sends (system, user) to a model and returns the input of its record_deals tool call. */
-export type ToolInputFn = (system: string, user: string, images?: ImageRef[]) => Promise<unknown>;
+export type ToolInputFn = (system: string, user: string, images: ImageRef[], request: ToolRequest) => Promise<unknown>;
 
 // Fast and cheap, built for extraction. Override with EXTRACT_MODEL.
 export const DEFAULT_MODEL = "claude-haiku-5-5";
@@ -30,8 +36,8 @@ export function createClaudeToolInput(opts: { apiKey?: string; model?: string; o
   const model = opts.model ?? process.env.EXTRACT_MODEL ?? DEFAULT_MODEL;
 
   /** One request; falls back to tool_choice "auto" for models that reject a forced tool. */
-  const send = async (system: string, content: Anthropic.MessageParam["content"]) => {
-    const base = { model, max_tokens: 8192, system, tools: [DEAL_TOOL], messages: [{ role: "user" as const, content }] };
+  const send = async (system: string, content: Anthropic.MessageParam["content"], tool: ToolRequest["tool"]) => {
+    const base = { model, max_tokens: 8192, system, tools: [tool], messages: [{ role: "user" as const, content }] };
     try {
       return await client.messages.create({ ...base, tool_choice: { type: "tool", name: DEAL_TOOL_NAME } });
     } catch (err) {
@@ -40,10 +46,10 @@ export function createClaudeToolInput(opts: { apiKey?: string; model?: string; o
     }
   };
 
-  return async (system, user, images = []) => {
+  return async (system, user, images, { tool }) => {
     let res;
     if (images.length === 0) {
-      res = await send(system, user);
+      res = await send(system, user, tool);
     } else {
       // Each image is labelled so the model can tie it to the [IMGn] marker in the text.
       const content: Anthropic.ContentBlockParam[] = images.flatMap(({ n, url }) => [
@@ -52,12 +58,12 @@ export function createClaudeToolInput(opts: { apiKey?: string; model?: string; o
       ]);
       content.push({ type: "text", text: user });
       try {
-        res = await send(system, content);
+        res = await send(system, content, tool);
       } catch (err) {
         // An image the API can't fetch (blocked CDN, expired link) shouldn't lose the whole email.
         if (!(err instanceof Anthropic.APIError && err.status === 400 && /image|url/i.test(err.message))) throw err;
         console.warn(`[extract] images could not be loaded (${err.message.slice(0, 120)}); using the email text only.`);
-        res = await send(system, user);
+        res = await send(system, user, tool);
       }
     }
 

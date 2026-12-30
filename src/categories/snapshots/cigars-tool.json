@@ -1,0 +1,100 @@
+{
+  "name": "record_deals",
+  "description": "Record every offer in the email that states a price or a discount for a product, a product group or the whole store. Call this exactly once. Use an empty list if there are none.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "deals": {
+        "type": "array",
+        "maxItems": 60,
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "The product as advertised, e.g. 'Oliva Serie V Double Robusto Box of 24'."
+            },
+            "brand": {
+              "type": "string",
+              "description": "Brand, e.g. 'Oliva'. Omit if unclear."
+            },
+            "line": {
+              "type": "string",
+              "description": "Product line, e.g. 'Serie V'. Omit if unclear."
+            },
+            "vitola": {
+              "type": "string",
+              "description": "Size name or dimensions, e.g. 'Double Robusto' or '5x54'. Omit if unclear."
+            },
+            "wrapper": {
+              "type": "string",
+              "description": "Wrapper type only if printed, e.g. 'Maduro', 'Connecticut', 'Habano'. Never guess from the brand. Omit if not stated."
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "cigar",
+                "sampler",
+                "accessory",
+                "promo",
+                "other"
+              ],
+              "description": "promo = a store-wide or category-wide discount or coupon (e.g. '25% off orders of $99+')."
+            },
+            "pack_label": {
+              "type": "string",
+              "description": "Quantity as advertised: 'box of 24', '5-pack', 'bundle of 20', 'each'."
+            },
+            "pack_size": {
+              "type": "integer",
+              "description": "Number of cigars the sale_price covers."
+            },
+            "sale_price": {
+              "type": "number",
+              "description": "USD price charged for the whole quantity in pack_label, exactly as stated. Omit when the email states only a discount. A minimum order amount is not a price."
+            },
+            "original_price": {
+              "type": "number",
+              "description": "Crossed-out / 'was' / MSRP price for the same quantity. Only if shown."
+            },
+            "discount_percent": {
+              "type": "integer",
+              "description": "Percent off, only if the email states it for this offer."
+            },
+            "promo_code": {
+              "type": "string",
+              "description": "Coupon code needed to get this price, if any."
+            },
+            "conditions": {
+              "type": "string",
+              "description": "Short conditions, e.g. 'free shipping over $99', 'new customers only'."
+            },
+            "expires_on": {
+              "type": "string",
+              "description": "YYYY-MM-DD, only if the email states when the deal ends."
+            },
+            "ends_text": {
+              "type": "string",
+              "description": "The email's own words about when the deal ends, copied closely, e.g. 'closes tomorrow morning' or 'ends Sunday at midnight'. Omit if none."
+            },
+            "link_index": {
+              "type": "integer",
+              "description": "N from the [LN] marker next to this product or its button."
+            },
+            "image_index": {
+              "type": "integer",
+              "description": "N from the [IMGN] label of the image this offer was read from. Omit when it came from the text."
+            }
+          },
+          "required": [
+            "title",
+            "kind"
+          ]
+        }
+      }
+    },
+    "required": [
+      "deals"
+    ]
+  }
+}

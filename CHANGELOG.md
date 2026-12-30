@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.0 — Category settings, cigars first (2026-12-30)
+- **What makes the app about cigars now lives in one settings file**, `src/categories/cigars.ts`: the kinds of product, the attributes to read (vitola, wrapper) and their canonical names, the wording and examples in the extraction prompt, what "each" means, the club names to skip, and the plausible price range. The shared code reads those settings and never asks which category it is handling, so a new category can be added by writing a settings file.
+- **Nothing changes for cigars.** Snapshot tests hold the prompt and the tool schema built from settings to the original text, character for character, because even small wording changes can alter what a model extracts.
+- Attributes stay flat fields in the model's answer instead of moving into a nested object. That keeps the cigar schema identical, so there is no extraction quality to re-check; a test stops an attribute from reusing a shared field's name.
+- 194 tests.
+
 ## 1.13.1 — One-time personal codes are sign-up offers (2026-12-06)
 - **An offer with a one-time personal code is hidden like other sign-up offers**, whatever its title says. JR Cigars' welcome email ("15% off your order with code LTWSEPU-A5HW-MHFD-KM7W-3CT2") slipped past the welcome/first-order wording. A personal code has three or more dash-separated groups, at least two of them mixing letters and digits; shared codes such as "SHIP5", "WELCOME10", "CYBER-MON-DAY" or "BF-2026" don't match. Saved ones are removed once on first start.
 - 192 tests.
