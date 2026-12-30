@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.18.0 — What the first real fragrance emails taught (2026-12-30)
+- **Links work before they have been checked.** Until the link checker had opened a deal's email link, the page showed it with its tracking codes removed. Some email services refuse a link without its signature, so those buttons opened an error or an empty page. A link that can't work without its codes is now shown whole to admins only (the inbox, and so the code, is theirs); everyone else sees no button until the check has found the real address. A check that never got past the tracker no longer counts as an address. Each inbox check now opens up to 24 links instead of 12.
+- **Only fragrance from fragrance shops.** One shop also sells watches, handbags, sunglasses and pens, and those filled the fragrance list. The prompt now says to skip them, and a rule in the category's settings drops any that still come back. Store-wide sales stay.
+- **"Up to 60% off" no longer reads "60% off".** Most of such a sale is discounted by less.
+- **End dates found in a deal's words are used.** "Up to 74% off; expires 12/22" was shown as having no end date, because the model had copied the words but not filled in the date. This applies to every category.
+- **A product pictured in a sale's banner** is no longer recorded with the whole sale's discount.
+- **A fragrance named after its brand** ("Joop! by Joop!") can be compared across shops.
+- "No code listed in the email" is left out when the deal already says no code is needed.
+- Saved deals are corrected once on first start: offers on other goods are removed and missing end dates filled in.
+- 214 tests.
+
 ## 1.17.0 — Fragrance and golf (2026-12-30)
 - **Two new categories**, each one settings file. They are first drafts, written from how shops word their offers and not yet tuned on real emails.
 - **Fragrance** is priced per ml. The model copies the size as printed and the code converts it, because models are unreliable at arithmetic: "3.4 oz" becomes the 100 ml on the box. The same bottle has to match on brand, name, concentration and size. A tester is a product of its own, so it never shows as the best price for a boxed bottle.

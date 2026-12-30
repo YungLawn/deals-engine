@@ -59,3 +59,20 @@ test("a check result belongs to the link it was run on: a newer email's link doe
   assert.equal(publicLink(reseen, false), null, "visitors wait for the new link to be checked");
   assert.equal(publicLink(reseen, true), cleanUrl(fresh), "signed-in people get the new email link, not the old destination");
 });
+
+test("a tracker link that needs its signature is never shown with it cut off", () => {
+  const signed = "https://trk.mailer.example/ce/c/67aa/67bb?signature=0123456789abcdef0123456789abcdef0123456789abcdef";
+  const hashed = "https://l.em.shop.example/u/nrd.php?p=Jc_73_1&i=1&_esuh=_11_4f2a9c0b7d5e8f1a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d8e1f4a7b0c3d6e9f2a";
+  for (const url of [signed, hashed]) {
+    const waiting = { url, link_status: null, link_final_url: null };
+    assert.equal(publicLink(waiting, false), null);
+    assert.equal(publicLink(waiting, true), null, "signed-in people wait for the check");
+    assert.equal(publicLink(waiting, true, true), url, "an admin gets the whole link");
+    const stuck = { url, link_url: url, link_status: "unclear", link_final_url: url };
+    assert.equal(publicLink(stuck, false), null, "a check that never left the tracker found no destination");
+    assert.equal(publicLink(stuck, true, true), url);
+    assert.equal(publicLink({ ...stuck, link_final_url: "https://shop.example/sale?utm_source=x" }, true, true), "https://shop.example/sale", "a found destination always wins");
+  }
+  const tracked = "https://shop.example/especials/?trk_contact=Q8DKOASG5CSNND80Q0GAA6LGOS&coupon=SAVE5";
+  assert.equal(publicLink({ url: tracked }, true), "https://shop.example/especials/?coupon=SAVE5", "plain tracking still comes off");
+});

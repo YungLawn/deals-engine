@@ -1,7 +1,8 @@
 import { readAttributes, valuesOf } from "../deals/attributes";
 import { DEFAULT_CATEGORY, kindIds } from "../categories";
 import type { CategoryConfig } from "../categories/types";
-import { isSignupOffer, isSubscription, packCount, perUnitPriceReliable, unitQuantity } from "./subscription";
+import { plausibleEnd, statedEnd } from "../lib/statedEnd";
+import { isOtherGoods, isSignupOffer, isSubscription, packCount, perUnitPriceReliable, unitQuantity } from "./subscription";
 
 /** One of the category's kinds, or "promo" or "other". */
 export type DealKind = string;
@@ -83,7 +84,6 @@ export function dealTool(c: CategoryConfig) {
 }
 
 const MAX_DEALS = 60;
-const DAY = 86_400_000;
 
 const clean = (v: unknown, max: number): string | undefined => {
   if (typeof v !== "string") return undefined;
@@ -117,6 +117,7 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
   const category = ctx.category ?? DEFAULT_CATEGORY;
   const { maxPriceUsd, maxPackSize } = category.limits;
   const kinds = kindIds(category);
+  const sent = ctx.emailDate.toISOString().slice(0, 10);
   const deals: ExtractedDeal[] = [];
   const problems: string[] = [];
   if (list.length > MAX_DEALS) problems.push(`Ignored ${list.length - MAX_DEALS} deals beyond the first ${MAX_DEALS}.`);
@@ -158,6 +159,12 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
       continue;
     }
 
+    // A shop that also sells watches and handbags is only followed for this category.
+    if (isOtherGoods({ title, conditions: clean(o.conditions, 200), details: category.attributes.map((a) => clean(o[a.key], a.maxLength)) }, category)) {
+      problems.push(`Dropped deal #${i + 1}: not a ${category.labels.singular} ("${title.slice(0, 60)}").`);
+      continue;
+    }
+
     const kindGiven = typeof o.kind === "string" && kinds.includes(o.kind) ? o.kind : "other";
     // A pack size that can't give a real price per unit (a box of unknown size, a "starting at" price)
     // is dropped, so no misleading "each" price is shown or used for sorting and Compare.
@@ -187,8 +194,14 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
     let expiresAt: string | undefined;
     const exp = clean(o.expires_on, 10);
     if (exp && /^\d{4}-\d{2}-\d{2}$/.test(exp)) {
-      const t = Date.parse(`${exp}T00:00:00Z`);
-      if (Number.isFinite(t) && t >= ctx.emailDate.getTime() - 2 * DAY && t <= ctx.emailDate.getTime() + 180 * DAY) expiresAt = exp;
+      if (Number.isFinite(Date.parse(`${exp}T00:00:00Z`)) && plausibleEnd(exp, sent)) expiresAt = exp;
+    }
+    // Sometimes the date is only in the words ("up to 74% off; expires 12/22").
+    let endsText = clean(o.ends_text, 80);
+    if (!expiresAt) {
+      const stated = statedEnd([endsText, clean(o.conditions, 200), title].filter(Boolean).join(" ; "), sent);
+      expiresAt = stated?.date;
+      endsText ??= stated?.phrase;
     }
 
     const linkIndex = int(o.link_index, 1, ctx.links.length);
@@ -205,7 +218,7 @@ export function validateDeals(raw: unknown, ctx: ValidationContext): { deals: Ex
       ...(column("vitola") && { vitola: column("vitola") }),
       ...(column("wrapper") && { wrapper: column("wrapper") }),
       ...(Object.keys(attributes).length > 0 && { attributes }),
-      ...(clean(o.ends_text, 80) && { endsText: clean(o.ends_text, 80) }),
+      ...(endsText && { endsText }),
       ...(packLabel && { packLabel }),
       ...(packSize !== undefined && { packSize }),
       ...(unitQty !== undefined && { unitQty }),

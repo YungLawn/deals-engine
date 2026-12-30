@@ -4,7 +4,9 @@ import path from "node:path";
 import { upgradeDeals } from "../deals/maintenance";
 import { backfillProductKeys } from "../deals/product";
 import { usernameFromEmail } from "../auth/username";
-import { isSignupOffer, isSubscription, perUnitPriceReliable } from "../extract/subscription";
+import { statedEnd } from "../lib/statedEnd";
+import { categoryById } from "../categories";
+import { isOtherGoods, isSignupOffer, isSubscription, perUnitPriceReliable } from "../extract/subscription";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS state (
@@ -293,6 +295,7 @@ function migrate(db: DatabaseSync): void {
   removeSubscriptionDeals(db);
   removeSignupOffers(db);
   clearUnreliablePackSizes(db);
+  applyFirstWeekRules(db);
 }
 
 /**
@@ -332,6 +335,28 @@ function clearUnreliablePackSizes(db: DatabaseSync): void {
     if (!perUnitPriceReliable({ title: r.title, kind: r.kind, packLabel: r.pack_label, packSize: r.pack_size, conditions: r.conditions, brand: r.brand })) clear.run(r.id);
   }
   setState(db, "unit_rule", "1");
+}
+
+/**
+ * Once: what the first real fragrance emails taught (v1.18.0), applied to deals already saved. Offers on
+ * watches and handbags are removed, and end dates that were only in the deal's words are filled in.
+ */
+function applyFirstWeekRules(db: DatabaseSync): void {
+  if (getState(db, "trial_rules") === "1") return;
+  const rows = db.prepare("SELECT id, category, title, conditions, ends_text, expires_at, last_seen_at, (SELECT group_concat(raw, ' ') FROM deal_attributes a WHERE a.deal_id = deals.id) AS details FROM deals").all() as {
+    id: number; category: string; title: string; conditions: string | null; ends_text: string | null; expires_at: string | null; last_seen_at: string; details: string | null;
+  }[];
+  const drop = db.prepare("DELETE FROM deals WHERE id = ?");
+  const setEnd = db.prepare("UPDATE deals SET expires_at = ?, ends_text = COALESCE(ends_text, ?) WHERE id = ?");
+  for (const r of rows) {
+    if (isOtherGoods({ title: r.title, conditions: r.conditions, details: [r.details] }, categoryById(r.category))) {
+      drop.run(r.id);
+      continue;
+    }
+    const stated = r.expires_at ? null : statedEnd([r.ends_text, r.conditions, r.title].filter(Boolean).join(" ; "), r.last_seen_at.slice(0, 10));
+    if (stated) setEnd.run(stated.date, stated.phrase, r.id);
+  }
+  setState(db, "trial_rules", "1");
 }
 
 function backfillFirstSeenFromMail(db: DatabaseSync): void {

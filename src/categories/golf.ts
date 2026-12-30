@@ -161,6 +161,7 @@ export const golf: CategoryConfig = {
     subscriptionExamples: ["Ball subscription: 2 dozen every 3 months", "golf box of the month"],
     oneOffExample: "Putter of the Month: Odyssey Ai-One $199",
     extraRules: [
+      "A product that is only pictured in a sale's banner has no discount of its own: record the sale, not the product.",
       "line: the model name (Pro V1, Qi10 Max, Elyte X), without the brand, the kind of club, the color or the condition. Keep a model year when it is printed.",
       "Skip trade-in offers (\"extra 20% trade-in credit\"): they pay for a club someone sends in, and are not a discount on a product.",
     ],

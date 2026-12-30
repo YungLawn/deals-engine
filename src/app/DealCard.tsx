@@ -4,7 +4,7 @@ import type { PriceContext } from "@/deals/history";
 import { FLAG_REASONS } from "@/deals/flags";
 import { describeEnd } from "@/lib/ends";
 import { estimateEnd, type EndStats } from "@/deals/estimate";
-import { formatPrice } from "@/lib/format";
+import { formatDiscount, formatPrice } from "@/lib/format";
 import { publicLink } from "@/lib/publicLink";
 import { flagDealAction, setEndDateAction, watchDealAction } from "./actions";
 import { FROM_PRICE } from "@/extract/subscription";
@@ -51,7 +51,7 @@ export function PriceHistory({ ctx, suffix }: { ctx?: PriceContext; suffix: stri
 }
 
 export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, reports, admin }: CardProps) {
-  const href = publicLink(d, signedIn);
+  const href = publicLink(d, signedIn, admin);
   // "Starting at $11.99" is the cheapest item of a wider sale, so it reads "from $11.99".
   const fromPrice = FROM_PRICE.test(`${d.title} ${d.conditions ?? ""} ${d.pack_label ?? ""}`);
   const end = describeEnd(d, now, undefined, undefined, estimateEnd(d, stats));
@@ -71,7 +71,7 @@ export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, rep
           <span className="muted"> · {end.detail}</span>
         </p>
         {d.promo_code && <p>Code <code>{d.promo_code}</code></p>}
-        {d.kind === "promo" && !d.promo_code && <p className="muted">No code listed in the email{href ? "; the offer may apply only through its own link" : ""}</p>}
+        {d.kind === "promo" && !d.promo_code && !/\bno\s+(?:coupon\s+|promo\s+)?code\b/i.test(`${d.title} ${d.conditions ?? ""}`) && <p className="muted">No code listed in the email{href ? "; the offer may apply only through its own link" : ""}</p>}
         <PriceHistory ctx={ctx} suffix={unitSuffix(d)} />
         <div className="actions">
           {href && <a className="btn accent" href={href} target="_blank" rel="noopener noreferrer nofollow">View at {d.retailer} ↗</a>}
@@ -138,7 +138,7 @@ export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, rep
           </>
         ) : (
           <>
-            <strong>{d.discount_pct}% off</strong>
+            <strong>{formatDiscount(d)}</strong>
             <span className="muted">no price listed</span>
           </>
         )}

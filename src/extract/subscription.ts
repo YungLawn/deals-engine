@@ -48,6 +48,16 @@ export function hasPersonalCode(text: string): boolean {
   return false;
 }
 
+/**
+ * An offer on something the category doesn't cover, at a shop that also sells it (watches at a perfume
+ * shop). Only when the title names such goods and nothing in the deal points to the category itself.
+ */
+export function isOtherGoods(d: { title: string; conditions?: string | null; details?: (string | null | undefined)[] }, category: CategoryConfig): boolean {
+  const { otherGoods, ownGoods } = category.filters;
+  if (!otherGoods?.test(d.title)) return false;
+  return !ownGoods?.test([d.title, d.conditions, ...(d.details ?? [])].filter(Boolean).join(" "));
+}
+
 /** "Starting at $11.99", "as low as", "from $": the price is the cheapest item of a wider sale. */
 export const FROM_PRICE = /\b(?:starting\s+(?:at|under|from)|as\s+low\s+as|prices?\s+start(?:ing)?|from\s+\$)/i;
 

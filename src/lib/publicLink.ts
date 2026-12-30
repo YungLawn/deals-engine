@@ -34,6 +34,34 @@ function isTracking(name: string, value: string): boolean {
   return OPAQUE.test(value);
 }
 
+/** Parameters a click tracker checks before it forwards: without them the link opens an error or an empty page. */
+const PROOF_NAMES = new Set(["sig", "signature", "hash", "token"]);
+
+/**
+ * Whether removing the tracking also removes something the link can't work without: a signature, or an
+ * unnamed long code (which is usually the destination itself). A parameter that is plainly for tracking
+ * ("trk_contact") can always go.
+ */
+function breaksWhenCleaned(raw: string): boolean {
+  try {
+    return [...new URL(raw).searchParams].some(([name, value]) => {
+      const n = name.toLowerCase();
+      if (PROOF_NAMES.has(n)) return true;
+      return OPAQUE.test(value) && !TRACKING_NAMES.has(n) && !TRACKING_PREFIXES.some((p) => n.startsWith(p)) && !TRACKING_WORD.test(n);
+    });
+  } catch {
+    return false;
+  }
+}
+
+const hostOf = (url: string | null) => {
+  try {
+    return new URL(url ?? "").hostname;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * The address with tracking removed, or null when it isn't an ordinary web link. Credentials in the
  * address and the "#fragment" are dropped; every other parameter (a coupon, a product option) stays.
@@ -67,13 +95,18 @@ export interface LinkSource {
 /**
  * The address to show for a deal. The checked destination is used when there is one. Until then
  * the email link would have to be shown as it is, so visitors who aren't signed in get no link yet
- * (the check runs soon after a deal arrives) and signed-in people get it with tracking removed.
+ * (the check runs soon after a deal arrives) and signed-in people get it with tracking removed. When
+ * the link can't work without its codes, only an admin gets it, complete: the inbox is theirs.
  */
-export function publicLink(d: LinkSource, signedIn: boolean): string | null {
+export function publicLink(d: LinkSource, signedIn: boolean, admin = false): string | null {
   // A deal seen again in a newer email keeps its old check result until the next check; that result
   // describes the earlier link (often a sale that has since ended), so it isn't shown for the new one.
   const current = d.link_url === undefined || d.link_url === d.url;
   const dest = current && d.link_status && d.link_status !== "unreachable" ? cleanUrl(d.link_final_url) : null;
-  if (dest) return dest;
-  return signedIn ? cleanUrl(d.url) : null;
+  // A check that got no further than the tracker itself didn't find the destination.
+  const stuck = !!d.link_final_url && hostOf(d.link_final_url) === hostOf(d.url) && breaksWhenCleaned(d.link_final_url);
+  if (dest && !stuck) return dest;
+  if (!signedIn || !d.url) return null;
+  if (!breaksWhenCleaned(d.url)) return cleanUrl(d.url);
+  return admin && cleanUrl(d.url) ? d.url : null;
 }

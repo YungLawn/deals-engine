@@ -68,6 +68,8 @@ export interface IdentityConfig {
   noise: string[];
   /** Tokens to leave out, such as cigar dimensions. */
   ignore?: RegExp;
+  /** The product can be named after its brand alone ("Joop! by Joop!"). Otherwise such a deal is for the brand, not one product. */
+  eponymous?: boolean;
   /** Other spellings of a brand, lower case: { "christian dior": "dior" }. */
   brandAliases?: Record<string, string>;
 }
@@ -142,4 +144,8 @@ export interface FilterConfig {
   subscriptionWords: RegExp[];
   /** Offers without a price that aren't a discount on anything sold (a trade-in bonus). */
   notADeal?: RegExp[];
+  /** Goods that shops in this category also sell but the category leaves out, matched on the title... */
+  otherGoods?: RegExp;
+  /** ...unless something here says the offer is about the category too. */
+  ownGoods?: RegExp;
 }

@@ -32,7 +32,8 @@ export const fragrance: CategoryConfig = {
       id: "fragrance",
       description: "one bottle of perfume or cologne of 15 ml (0.5 oz) or more, or a pack of the same bottle",
       identity: {
-        version: 1,
+        version: 2,
+        eponymous: true,
         // A tester is cheaper for a reason (no box, sometimes no cap), so it never competes with a boxed bottle.
         attributes: [{ key: "concentration" }, { key: "size" }, { key: "presentation", assumed: [] }],
         // "men" and "women" stay: Eternity for Men and Eternity for Women are different products.
@@ -55,7 +56,7 @@ export const fragrance: CategoryConfig = {
     },
     { id: "sample", description: "samples, decants and travel sprays under 15 ml" },
     { id: "set", description: "gift sets, discovery sets and mixed minis", unit: null },
-    { id: "accessory", description: "body lotion, shower gel, deodorant, candles, atomizers, makeup, watches and anything else that isn't a fragrance", unit: null },
+    { id: "accessory", description: "body lotion, shower gel, deodorant, candles, atomizers and makeup", unit: null },
   ],
   attributes: [
     {
@@ -122,13 +123,20 @@ export const fragrance: CategoryConfig = {
     subscriptionExamples: ["a new designer scent every month for $16.95", "scent of the month club"],
     oneOffExample: "Scent of the Month: Versace Eros $49.99",
     extraRules: [
+      "Record only fragrance, body care and beauty offers, and store-wide sales that include them. These shops also sell watches, jewelry, handbags, sunglasses, clothing and pens: skip every offer that is only for those, including a sale that only names watch or fashion brands.",
+      "A product that is only pictured in a sale's banner has no discount of its own: record the sale, not the product.",
       "line: the fragrance's own name (Sauvage, Libre Intense, No 5), without the brand, concentration or size.",
       'Coupon prices: when the email prints both a price and a lower price "with code", sale_price is the lower one and the code goes in promo_code.',
     ],
     examples: { title: "Dior Sauvage Eau de Parfum 3.4 oz", brand: "Dior", line: "Sauvage", packLabel: "'3.4 oz bottle', 'tester', 'set of 2', '5 ml decant'" },
     packSizeHint: "Number of bottles the sale_price covers. Never the size in ml or oz.",
   },
-  filters: { subscriptionWords: [/\b(?:fragrance|perfume|cologne|scent)\s+(?:club|subscription)\b/i] },
+  filters: {
+    subscriptionWords: [/\b(?:fragrance|perfume|cologne|scent)\s+(?:club|subscription)\b/i],
+    // Watch brands that sell no fragrance count too: "Panerai Super Sale" doesn't say "watch".
+    otherGoods: /\b(?:watch(?:es)?|jewelry|(?:hand)?bags?|clutch|wallets?|card\s+case|sunglasses|eyeglasses|scar(?:f|ves)|pens?|shoes|sneakers|clothing|apparel|fashion|rolex|omega|breitling|tissot|citizen(?!\s+queen)|invicta|tudor|longines|blancpain|piaget|franck\s+muller|jaeger|panerai|hublot|zenith|iwc|breguet|hamilton|mido|maurice\s+lacroix|tag\s+heuer|seiko|ray[\s-]?ban)\b/i,
+    ownGoods: /\b(?:fragrances?|perfumes?|parfums?|colognes?|scents?|toilette|ed[ptc]|extrait|body|beauty|makeup|skincare|(?:gift|travel|discovery|mini)\s+sets?|coffret)\b|\d\s*(?:ml|(?:fl\.?\s*)?oz)\b/i,
+  },
   matching: {
     separateBy: ["size", "concentration", "presentation"],
     sameCodeIsSameDeal: false,

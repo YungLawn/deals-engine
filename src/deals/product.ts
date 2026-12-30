@@ -47,6 +47,7 @@ export function productKeyFor(d: ProductFields, category: CategoryConfig = DEFAU
   const brand = words(withAliases(d.brand, identity.brandAliases));
   // The brand is often repeated inside the line ("Oliva" / "Oliva Serie V"); count it once.
   const line = words(withAliases(d.line, identity.brandAliases)).filter((t) => !brand.includes(t));
+  if (line.length === 0 && identity.eponymous && d.line) line.push(...brand);
   if (brand.length === 0 || line.length === 0) return null;
   const parts = [category.id, brand.join(" "), line.join(" ")];
   for (const part of identity.attributes) {

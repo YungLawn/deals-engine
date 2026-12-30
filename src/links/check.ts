@@ -44,7 +44,7 @@ interface Row extends DealForCheck {
  */
 export async function checkLinks(db: DatabaseSync, deps: CheckDeps = {}): Promise<LinkSummary> {
   const now = deps.now ?? new Date();
-  const { max = 12, hostDelayMs = 1500, fetchFn = (u: string) => fetchPage(u), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) } = deps;
+  const { max = 24, hostDelayMs = 1500, fetchFn = (u: string) => fetchPage(u), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) } = deps;
 
   const rows = db
     .prepare(
