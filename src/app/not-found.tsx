@@ -3,7 +3,7 @@ import Logo from "./Logo";
 
 export default function NotFound() {
   return (
-    <div className="panel narrow empty">
+    <div className="panel plate narrow empty">
       <Logo size={72} />
       <h1>Page not found</h1>
       <p className="muted">That page doesn&apos;t exist, or it&apos;s only for signed-in people.</p>

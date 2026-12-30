@@ -47,7 +47,7 @@ export function isPrivateAddress(ip: string): boolean {
   return true; // not an IP at all
 }
 
-const DEFAULT_UA = "SmokeSignalLinkCheck/1.0 (personal deal tracker; checks one link per deal)";
+const DEFAULT_UA = "DealsEngineLinkCheck/1.0 (personal deal tracker; checks one link per deal)";
 
 /**
  * Fetches one page the way a person following the link would see it, with the safety rules a

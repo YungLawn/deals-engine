@@ -8,8 +8,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   if (await getCurrentUser()) redirect("/");
   const { error } = await searchParams;
   return (
-    <form action={loginAction} className="panel narrow login">
-      <div className="logo-hero"><Logo size={96} /></div>
+    <form action={loginAction} className="panel plate narrow login">
+      <div className="logo-hero"><Logo size={88} /></div>
       <h1>Log in</h1>
       {error === "throttled" && <p className="error">Too many failed attempts. Try again in 15 minutes.</p>}
       {error === "invalid" && <p className="error">Wrong username, email or password.</p>}

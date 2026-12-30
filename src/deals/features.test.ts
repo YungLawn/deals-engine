@@ -498,7 +498,7 @@ test("migration adds the new columns to a v1.0.1 database and backfills keys", (
   }
 });
 
-test("the 21+ agreement is recorded once and shows on the signed-in user", () => {
+test("the terms agreement is recorded once and shows on the signed-in user", () => {
   const db = openMemoryDb();
   const id = createUser(db, { email: "me@x.com", name: "Me", password: "correct horse battery" }, NOW);
   const { token } = startSession(db, id, NOW);

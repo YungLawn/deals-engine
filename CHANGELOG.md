@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.19.0 — Its own identity (2026-12-30)
+- **The app is now called Deals Engine by default** (`NEXT_PUBLIC_APP_NAME` still overrides it). It looked and read like the cigar app it came from, which made no sense next to perfume and golf balls.
+- **New logo:** a percent sign built from two gears and a rod. All icons are redrawn from it.
+- **New fonts:** Big Shoulders, a condensed face drawn for Chicago's industrial signs, for the name, headings and prices; IBM Plex Sans for everything else. Both are self-hosted, as before.
+- **New colors, light and dark:** machine-enamel green for the header, steel greys for the pages, and one signal orange kept for the logo, buttons, links and things that need attention.
+- **Prices are the largest thing on a deal,** and "up to 45% off" no longer breaks across two lines.
+- **Shorter deal cards:** "Set end date" and "Looks wrong?" share one line.
+- **Deals, Compare and Alerts are in the header** on wide screens. The menu still has every page.
+- **No cigars, so no 21+ notice.** The cigar category is no longer offered, whatever `CATEGORIES` says, and the age and tobacco wording is gone from the footer, the first sign-in page and the terms. New people only accept the terms.
+- The link checker introduces itself to shops as DealsEngineLinkCheck.
+- 215 tests.
+
 ## 1.18.0 — What the first real fragrance emails taught (2026-12-30)
 - **Links work before they have been checked.** Until the link checker had opened a deal's email link, the page showed it with its tracking codes removed. Some email services refuse a link without its signature, so those buttons opened an error or an empty page. A link that can't work without its codes is now shown whole to admins only (the inbox, and so the code, is theirs); everyone else sees no button until the check has found the real address. A check that never got past the tracker no longer counts as an address. Each inbox check now opens up to 24 links instead of 12.
 - **Only fragrance from fragrance shops.** One shop also sells watches, handbags, sunglasses and pens, and those filled the fragrance list. The prompt now says to skip them, and a rule in the category's settings drops any that still come back. Store-wide sales stay.

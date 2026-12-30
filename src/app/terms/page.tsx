@@ -11,14 +11,13 @@ export default function Terms() {
       <p className="muted">{APP_NAME} is a private preview shared by invitation.</p>
 
       <h2>Who it&apos;s for</h2>
-      <p>You must be 21 or older to use {APP_NAME}. It lists cigar promotions and is meant for adults only.</p>
+      <p>People invited by the owner of {APP_NAME}.</p>
 
       <h2>What it is, and isn&apos;t</h2>
       <ul>
         <li>{APP_NAME} does not sell anything. Deals link to retailers&apos; own websites, and any purchase is between you and the retailer.</li>
         <li>Deals are read automatically from retailers&apos; promotional emails. Prices, sizes and end dates can be wrong or out of date. Always confirm on the retailer&apos;s site, and use &quot;Looks wrong?&quot; to tell us about a mistake.</li>
         <li>It is a preview: it may change, be unavailable, or be shut down at any time.</li>
-        <li>Cigars and other tobacco products carry health risks and legal restrictions that vary by place. You are responsible for following the laws where you live.</li>
       </ul>
 
       <h2>What we keep</h2>

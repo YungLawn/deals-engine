@@ -95,7 +95,7 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Pa
             {facets[a.key].map((f) => <option key={f.name} value={f.name}>{f.name} ({f.count})</option>)}
           </select>
         ))}
-        <input name="max" defaultValue={p.max} inputMode="decimal" placeholder={unit ? `Max $${unit.suffix}` : "Max $ per unit"} aria-label={`Maximum price per ${unit?.noun ?? "unit"}`} size={9} />
+        <input name="max" defaultValue={p.max} inputMode="decimal" placeholder={unit ? `Max $${unit.suffix}` : "Max $ per unit"} aria-label={`Maximum price per ${unit?.noun ?? "unit"}`} size={12} />
         <input name="discount" defaultValue={p.discount} inputMode="numeric" placeholder="Min % off" aria-label="Minimum discount percent" size={8} />
         <select name="sort" defaultValue={p.sort ?? "newest"} aria-label="Sort">
           <option value="newest">Newest</option>

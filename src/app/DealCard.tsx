@@ -92,6 +92,7 @@ export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, rep
           )}
           {reports ? <span className="pill warn">{reports} report{reports === 1 ? "" : "s"}</span> : null}
         </div>
+        <div className="tools">
         {admin && (
           <details className="flag">
             <summary>{d.end_set_at ? "Change end date" : "Set end date"}</summary>
@@ -129,6 +130,7 @@ export function DealCard({ d, now, stats, ctx, signedIn, watching, reported, rep
             </form>
           </details>
         )}
+        </div>
       </div>
       <div className="price">
         {d.sale_price_cents !== null ? (

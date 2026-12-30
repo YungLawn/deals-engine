@@ -1,21 +1,23 @@
-<p align="center"><img src="docs/smoke-signal-icon.svg" width="96" alt="Smoke Signal icon: a small cigar with smoke curling into an S"></p>
+<p align="center"><img src="docs/deals-engine-icon.svg" width="96" alt="Deals Engine icon: a percent sign made of two gears and a rod"></p>
 
-# Smoke Signal
+# Deals Engine
 
-Smoke Signal collects cigar deals from retailers' promotional emails and turns them into one searchable list: what's on sale, at which shop, for how much per cigar, and how long the deal is likely to last. People can compare prices across shops, see a cigar's price history, and set watches that alert them when something they want goes on sale.
+Deals Engine collects deals from retailers' promotional emails and turns them into one searchable list: what's on sale, at which shop, for how much per unit (a millilitre of fragrance, a golf ball), and how long the deal is likely to last. People can compare prices across shops, see a product's price history, and set watches that alert them when something they want goes on sale.
+
+It grew out of Smoke Signal, a cigar-only version of the same app, and covers fragrance and golf instead. Much of what follows was learned there, so many of the examples are cigars.
 
 It runs as a private, invite-only app for a small group of friends.
 
 ## What it does
-- **One list of current deals** from every subscribed retailer, with search and filters (shop, brand, type, size, wrapper, price per cigar, discount) and sorting by newest, cheapest per cigar, biggest discount or ending soonest.
-- **Compare** the same cigar (brand, line and size) across shops, ranked by price per cigar.
-- **Price history** for each cigar, with "lowest we've seen" and "↓ 12% since last time" badges.
+- **One list of current deals** from every subscribed retailer, with search and filters (shop, brand, category, type, size, price per unit, discount) and sorting by newest, cheapest per unit, biggest discount or ending soonest.
+- **Compare** the same product (brand, line and size) across shops, ranked by price per unit.
+- **Price history** for each product, with "lowest we've seen" and "↓ 12% since last time" badges.
 - **When a deal ends:** the date the email states, or an estimate learned from that shop's past deals, labelled as an estimate.
 - **Watches and alerts:** in-app and by email, instantly or as a daily digest.
 - **Admin tools:** approve which senders are read, review reports from friends ("Looks wrong?"), record a deal's real end date from the shop's page, and see what the app has learned and how accurate its estimates have been.
 
 ## Why emails instead of scraping
-The first version scraped a retailer's website. That was fragile and adversarial: pages change, shops block bots, and every site needs its own scraper. Retailers already *send* their deals, though, so Smoke Signal reads a dedicated inbox subscribed to their newsletters instead. Adding a shop is a matter of subscribing and approving the sender. The hard part moves from fighting websites to understanding messy marketing emails, which is a job a language model does well.
+The first version scraped a retailer's website. That was fragile and adversarial: pages change, shops block bots, and every site needs its own scraper. Retailers already *send* their deals, though, so Deals Engine reads a dedicated inbox subscribed to their newsletters instead. Adding a shop is a matter of subscribing and approving the sender. The hard part moves from fighting websites to understanding messy marketing emails, which is a job a language model does well.
 
 ## How it works
 One Next.js (App Router) application in TypeScript, running as a single Node process with everything in one SQLite file (Node's built-in `node:sqlite`): no separate database server or job queue. The only outside services are Gmail (reading the inbox, sending alerts) and the Claude API (reading the emails).
@@ -28,9 +30,10 @@ Retailer newsletters ─▶ Gmail inbox ─IMAP─▶ trust checks ─▶ cleanu
 
 - **Intake (`src/mail`, `src/ingest`):** a poller reads the inbox every 30 minutes. Nothing from a sender is read until an admin approves it, and even then only if Gmail's own authentication check says the mail really came from that domain.
 - **Extraction (`src/extract`):** each email is cleaned (hidden text, footers and tracking pixels removed, links numbered) and sent to Claude with its banner images, since many shops print their deals inside pictures. Claude returns structured deals; every field is validated in code and implausible rows are dropped.
-- **Categories (`src/categories`):** what the app knows about cigars, fragrance and golf lives in one settings file each: what to ask the model for, what a unit is (a cigar, a millilitre, a ball), and what makes two listings the same product. The shared code never asks which category it is handling. Snapshot tests hold the cigar prompt to its original wording, so adding a category can't quietly change an existing one.
+- **Categories (`src/categories`):** what the app knows about cigars, fragrance and golf lives in one settings file each: what to ask the model for, what a unit is (a cigar, a millilitre, a ball), and what makes two listings the same product. The shared code never asks which category it is handling. Cigars are no longer offered, but their settings remain as the original the shared code was built from. Snapshot tests hold the cigar prompt to its original wording, so adding a category can't quietly change an existing one.
 - **Storage and matching (`src/db`, `src/deals`):** deals are de-duplicated across emails, and a normalised product key (brand, line, size) matches the same cigar across shops for Compare and price history.
 - **Features (`src/app`, `src/alerts`, `src/links`):** server-rendered pages, watches and alerts, and a link checker that opens each deal's link once to confirm it leads to the right product.
+- **Look (`src/app/globals.css`, `src/app/Logo.tsx`):** one stylesheet of named colours for light and dark, two self-hosted fonts, and a logo drawn as inline SVG.
 - **Operations (`src/ops`):** daily backups, warning emails when the inbox or the model stops working, and cost limits.
 
 ## Problems worth solving
@@ -50,17 +53,17 @@ Retailer newsletters ─▶ Gmail inbox ─IMAP─▶ trust checks ─▶ cleanu
 **Security basics.** scrypt password hashing, hashed session tokens, per-account and per-address login limits, a Content-Security-Policy with a fresh nonce on every page, admin checks on the server for every admin action, and a link checker that only ever talks to public web addresses.
 
 ## How it was built
-Smoke Signal was built by one developer, coming from traditional software development, working with Claude (Anthropic's AI) as a coding partner.
+Deals Engine was built by one developer, coming from traditional software development, working with Claude (Anthropic's AI) as a coding partner.
 
 - **The developer owned the product.** What to build, what to cut and when to change direction were human decisions. Examples: switching from scraping to reading emails, keeping it invite-only, deciding which offers count as deals, and what the README should and shouldn't say.
 - **Claude did most of the implementation:** the code, the tests, the diagnostics, and these docs, working in small, reviewed releases.
 - **Real data drove the rules.** Screen recordings of a shop's deal pages showed how long its deals really run. Read-only diagnostic scripts (which print only the *shape* of data, never personal details) showed what the emails actually contain. A review of the live deal list after the first week produced most of the rules in v1.13.
-- **Every change was tested before it shipped.** The 192 automated tests run against fake mail and a fake model, and page changes were checked in phone-sized screenshots.
+- **Every change was tested before it shipped.** The 215 automated tests run against fake mail and a fake model, and page changes were checked in phone-sized screenshots.
 - **Releases were small and frequent:** v1.0.0 to v1.13.1 in about a week, each with a changelog entry explaining what changed and why. See `CHANGELOG.md`.
 
 ## Stack
 - **Framework:** Next.js (App Router), React and TypeScript, on Node.js.
 - **Data:** SQLite through Node's built-in `node:sqlite`, in WAL mode. Page queries take a few milliseconds at 20,000 deals.
 - **Services:** the Claude API for reading emails (Anthropic's web search for the optional wrapper lookups), and Gmail over IMAP and SMTP.
-- **Testing:** 192 tests with Node's built-in test runner.
-- **Fonts:** Pacifico and Lora, self-hosted (the app loads nothing from other sites), under the SIL Open Font License; see `src/app/fonts/NOTICE.txt`.
+- **Testing:** 215 tests with Node's built-in test runner.
+- **Fonts:** Big Shoulders and IBM Plex Sans, self-hosted (the app loads nothing from other sites), under the SIL Open Font License; see `src/app/fonts/NOTICE.txt`.

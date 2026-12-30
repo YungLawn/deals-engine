@@ -8,13 +8,14 @@ import Logo from "./Logo";
 
 const here = (f: string) => path.join(process.cwd(), "src", "app", f);
 
-test("the logo is decorative inline SVG, sized by height, and follows the text colour", () => {
+test("the logo is decorative inline SVG, square, and follows the text and signal colours", () => {
   const html = renderToStaticMarkup(createElement(Logo, { size: 40 }));
   assert.match(html, /^<svg /);
   assert.match(html, /aria-hidden="true"/);
   assert.match(html, /height="40"/);
-  assert.match(html, /width="33"/);
-  assert.match(html, /var\(--text\)/);
+  assert.match(html, /width="40"/);
+  assert.match(html, /currentColor/);
+  assert.match(html, /var\(--signal\)/);
   assert.doesNotMatch(html, /<script|<image|href=/i, "nothing that loads or runs");
 });
 
@@ -32,15 +33,15 @@ test("icon files exist at the sizes browsers and phones expect", () => {
   const svg = fs.readFileSync(here("icon.svg"), "utf8");
   assert.match(svg, /viewBox="0 0 180 180"/);
   assert.doesNotMatch(svg, /<script|href=|onload/i);
-  assert.ok(fs.existsSync(path.join(process.cwd(), "docs", "smoke-signal-icon.svg")));
+  assert.ok(fs.existsSync(path.join(process.cwd(), "docs", "deals-engine-icon.svg")));
 });
 
 test("the two bundled fonts are real WOFF2 files and ship with their licenses", () => {
-  for (const f of ["pacifico-latin-400-normal.woff2", "lora-latin-wght-normal.woff2"]) {
+  for (const f of ["big-shoulders-latin-wght-normal.woff2", "ibm-plex-sans-latin-wght-normal.woff2"]) {
     const buf = fs.readFileSync(here(path.join("fonts", f)));
     assert.equal(buf.subarray(0, 4).toString(), "wOF2", f);
     assert.ok(buf.length > 10_000, f);
   }
-  for (const f of ["OFL-Pacifico.txt", "OFL-Lora.txt", "NOTICE.txt"]) assert.ok(fs.existsSync(here(path.join("fonts", f))), f);
+  for (const f of ["OFL-BigShoulders.txt", "OFL-IBMPlexSans.txt", "NOTICE.txt"]) assert.ok(fs.existsSync(here(path.join("fonts", f))), f);
   assert.match(fs.readFileSync(here("layout.tsx"), "utf8"), /next\/font\/local/, "fonts come from files in the app, not another site");
 });

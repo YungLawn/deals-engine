@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { CATEGORIES, kindIds } from "./index";
+import { CATEGORIES, enabledCategories, kindIds } from "./index";
 import { cigars } from "./cigars";
 import { systemPrompt } from "../extract/prompt";
 import { dealTool } from "../extract/schema";
@@ -25,4 +25,9 @@ test("every category's settings are usable", () => {
     assert.doesNotMatch(text, /undefined|\[object/, `${c.id}: a prompt slot is missing`);
     if (c !== cigars) assert.doesNotMatch(text, /cigar|vitola|robusto/i, `${c.id}: cigar wording left in the prompt`);
   }
+});
+
+test("cigars can't be offered, whatever the setting says", () => {
+  assert.deepEqual(enabledCategories({}).map((c) => c.id), ["fragrance", "golf"]);
+  assert.deepEqual(enabledCategories({ CATEGORIES: "golf,cigars" }).map((c) => c.id), ["golf"]);
 });

@@ -10,7 +10,7 @@ export interface User {
   username: string;
   name: string;
   is_admin: boolean;
-  /** Has agreed to the 21+ and terms notice shown at first sign-in. */
+  /** Has agreed to the terms notice shown at first sign-in. */
   terms_accepted: boolean;
 }
 
@@ -131,7 +131,7 @@ export function endSession(db: DatabaseSync, token: string | undefined): void {
   if (token) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
 }
 
-/** Records that the person confirmed they are 21 or older and accepted the terms. Idempotent. */
+/** Records that the person accepted the terms. Idempotent. */
 export function acceptTerms(db: DatabaseSync, userId: number, now: Date): void {
   db.prepare("UPDATE users SET terms_accepted_at = ? WHERE id = ? AND terms_accepted_at IS NULL").run(now.toISOString(), userId);
 }

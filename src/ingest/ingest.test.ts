@@ -300,5 +300,5 @@ test("an approved sender's category follows its emails, deals and token use", as
   assert.deepEqual((db.prepare("SELECT category, input_tokens + output_tokens AS t FROM category_usage ORDER BY category").all() as { category: string; t: number }[]).map((r) => [r.category, r.t]), [["a", 110], ["b", 220]]);
 
   assert.deepEqual(enabledCategories({ CATEGORIES: "nonsense" }), enabledCategories({}), "a setting that names nothing known offers everything");
-  assert.deepEqual(enabledCategories({ CATEGORIES: " Cigars " }).map((c) => c.id), ["cigars"]);
+  assert.deepEqual(enabledCategories({ CATEGORIES: " Golf " }).map((c) => c.id), ["golf"]);
 });

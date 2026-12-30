@@ -297,7 +297,7 @@ export async function changePasswordAction(form: FormData) {
 export async function acceptTermsAction(form: FormData) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (form.get("adult") !== "1") redirect("/welcome?error=1");
+  if (form.get("agree") !== "1") redirect("/welcome?error=1");
   acceptTerms(getDb(), user.id, new Date());
   revalidatePath("/", "layout");
   redirect("/");

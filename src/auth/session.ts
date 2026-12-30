@@ -16,7 +16,7 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
 export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  // Everyone confirms 21+ and the terms once before using the app.
+  // Everyone accepts the terms once before using the app.
   if (!user.terms_accepted) redirect("/welcome");
   return user;
 }
